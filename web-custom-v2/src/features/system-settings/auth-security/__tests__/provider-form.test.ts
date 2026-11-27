@@ -84,9 +84,29 @@ describe('validateProviderForm', () => {
   it('rejects a malformed access policy the way the model does', () => {
     expect(validateProviderForm({ ...validForm, access_policy: '{nope}' }, 'create').access_policy).toBe('policy-json')
     expect(validateProviderForm({ ...validForm, access_policy: '' }, 'create').access_policy).toBeUndefined()
+    // `validateAccessPolicyPayload` refuses a policy with nothing in it.
     expect(
       validateProviderForm({ ...validForm, access_policy: '{"logic":"and","conditions":[]}' }, 'create').access_policy,
-    ).toBeUndefined()
+    ).toBe('policy-shape')
+  })
+
+  it('accepts only the policy shapes the server accepts', () => {
+    const check = (policy: unknown) => validateProviderForm({ ...validForm, access_policy: JSON.stringify(policy) }, 'create').access_policy
+    expect(check({ conditions: [{ field: 'org', op: 'eq', value: 'core' }], logic: 'or' })).toBeUndefined()
+    expect(check({ groups: [{ conditions: [{ field: 'roles', op: 'contains', value: 'admin' }] }] })).toBeUndefined()
+    expect(check({ conditions: [{ field: 'org', op: 'eq', value: 'core' }], logic: 'xor' })).toBe('policy-shape')
+    expect(check({ conditions: [{ field: 'org', op: 'matches', value: 'x' }] })).toBe('policy-shape')
+    expect(check({ conditions: [{ field: '', op: 'eq', value: 'x' }] })).toBe('policy-shape')
+    expect(check({ conditions: [{ field: 'org', op: 'in', value: 'core' }] })).toBe('policy-shape')
+    expect(check({ groups: [{ conditions: [] }] })).toBe('policy-shape')
+    expect(check([1])).toBe('policy-shape')
+  })
+
+  it('offers templates the server accepts', async () => {
+    const { ACCESS_POLICY_TEMPLATES } = await import('@/features/system-settings/auth-security/provider-form')
+    for (const template of ACCESS_POLICY_TEMPLATES) {
+      expect(validateProviderForm({ ...validForm, access_policy: JSON.stringify(template.policy) }, 'create').access_policy).toBeUndefined()
+    }
   })
 
   it('rejects an auth style outside 0–2', () => {

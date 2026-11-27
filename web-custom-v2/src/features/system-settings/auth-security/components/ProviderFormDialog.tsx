@@ -17,6 +17,7 @@ import {
 import { OAUTH_PRESETS, joinPresetUrl } from '@/features/system-settings/auth-security/presets'
 import {
   EMPTY_PROVIDER_FORM,
+  ACCESS_POLICY_TEMPLATES,
   providerFormToInput,
   providerToForm,
   validateProviderForm,
@@ -51,6 +52,9 @@ type ProviderFormDialogProps = {
  * fails against any identity provider that does not send CORS headers — a failure the
  * operator had no way to diagnose from the console.
  */
+/** `oauth.renderAccessDeniedMessage` placeholders; literal text, never translated. */
+const ACCESS_DENIED_PLACEHOLDERS = '{{provider}} {{field}} {{op}} {{required}} {{current}} {{current.<path>}}'
+
 export function ProviderFormDialog(props: ProviderFormDialogProps) {
   const { t } = useTranslation()
   const mode = props.provider === undefined ? 'create' : 'edit'
@@ -82,6 +86,7 @@ export function ProviderFormDialog(props: ProviderFormDialogProps) {
   const messages: Record<ProviderFormErrorCode, string> = {
     'auth-style': t('Choose one of the listed client authentication styles.'),
     'policy-json': t('The access policy must be valid JSON, or empty.'),
+    'policy-shape': t('The access policy needs "logic" and/or, at least one condition or group, and each condition a field and a supported op (eq, ne, gt, gte, lt, lte, in, not_in, contains, not_contains, exists, not_exists). in and not_in take an array.'),
     required: t('This field is required.'),
     'slug-format': t('Use lowercase letters, numbers and hyphens only.'),
     'slug-reserved': t('This slug belongs to a built-in provider. Pick another.'),
@@ -407,6 +412,19 @@ export function ProviderFormDialog(props: ProviderFormDialogProps) {
                 />
               </div>
 
+              <NativeSelect
+                description={t('Replaces the policy and the message below with an example to adapt.')}
+                label={t('Start from a template')}
+                onChange={(event) => {
+                  const template = ACCESS_POLICY_TEMPLATES.find((item) => item.id === event.target.value)
+                  if (template === undefined) return
+                  setField('access_policy', JSON.stringify(template.policy, null, 2))
+                  setField('access_denied_message', template.message)
+                }}
+                options={[{ label: t('Choose a template'), value: '' }, ...ACCESS_POLICY_TEMPLATES.map((item) => ({ label: t(item.label), value: item.id }))]}
+                value=""
+              />
+
               <Textarea
                 description={t('Optional JSON rules matched against the user-info response, so only some accounts may sign in. Leave empty to admit every account the provider authenticates.')}
                 error={errorFor('access_policy')}
@@ -419,7 +437,12 @@ export function ProviderFormDialog(props: ProviderFormDialogProps) {
               />
 
               <Input
-                description={t('Shown to a user the access policy turns away.')}
+                description={
+                  <>
+                    {t('Shown to a user the access policy turns away. These are filled in from the failed rule and the user info:')}{' '}
+                    <span className="mono">{ACCESS_DENIED_PLACEHOLDERS}</span>
+                  </>
+                }
                 label={t('Access denied message')}
                 onChange={(event) => setField('access_denied_message', event.target.value)}
                 value={values.access_denied_message}

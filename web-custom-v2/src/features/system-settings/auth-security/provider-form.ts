@@ -45,6 +45,7 @@ export type ProviderFormErrorCode =
   | 'slug-reserved'
   | 'url'
   | 'policy-json'
+  | 'policy-shape'
   | 'auth-style'
 
 export const EMPTY_PROVIDER_FORM: ProviderFormValues = {
@@ -149,11 +150,13 @@ export function validateProviderForm(
 
   const policy = values.access_policy.trim()
   if (policy !== '') {
+    let parsed: unknown
     try {
-      JSON.parse(policy)
+      parsed = JSON.parse(policy)
     } catch {
       errors.access_policy = 'policy-json'
     }
+    if (errors.access_policy === undefined && !isAccessPolicy(parsed)) errors.access_policy = 'policy-shape'
   }
 
   if (![0, 1, 2].includes(values.auth_style)) errors.auth_style = 'auth-style'
@@ -191,3 +194,58 @@ export function providerFormToInput(values: ProviderFormValues): CustomOAuthProv
     well_known: values.well_known.trim(),
   }
 }
+
+const POLICY_OPS = new Set(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'contains', 'not_contains', 'exists', 'not_exists'])
+
+/**
+ * The shape `model.validateAccessPolicyPayload` accepts: `logic` and/or, at least one
+ * condition or nested group, every condition with a field and a supported op, and an array
+ * value for in / not_in. Anything else is refused when the provider is saved.
+ */
+export function isAccessPolicy(value: unknown): boolean {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const policy = value as { logic?: unknown; conditions?: unknown; groups?: unknown }
+  if (policy.logic !== undefined && typeof policy.logic !== 'string') return false
+  const logic = (policy.logic ?? '').trim().toLowerCase()
+  if (logic !== '' && logic !== 'and' && logic !== 'or') return false
+  const conditions = policy.conditions ?? []
+  const groups = policy.groups ?? []
+  if (!Array.isArray(conditions) || !Array.isArray(groups) || (conditions.length === 0 && groups.length === 0)) return false
+  for (const item of conditions) {
+    if (item === null || typeof item !== 'object') return false
+    const condition = item as { field?: unknown; op?: unknown; value?: unknown }
+    if (typeof condition.field !== 'string' || condition.field.trim() === '') return false
+    const op = typeof condition.op === 'string' ? condition.op.trim().toLowerCase() : ''
+    if (!POLICY_OPS.has(op)) return false
+    if ((op === 'in' || op === 'not_in') && !Array.isArray(condition.value)) return false
+  }
+  return groups.every(isAccessPolicy)
+}
+
+/** Starting points for an access policy and its refusal message, from the old console. */
+export const ACCESS_POLICY_TEMPLATES = [
+  {
+    id: 'level-and-active',
+    label: 'Trust level 2+ and active',
+    message: 'Requires level {{required}}; your current level is {{current}} (field: {{field}}).',
+    policy: {
+      conditions: [
+        { field: 'trust_level', op: 'gte', value: 2 },
+        { field: 'active', op: 'eq', value: true },
+      ],
+      logic: 'and',
+    },
+  },
+  {
+    id: 'org-or-role',
+    label: 'Organisation or admin role',
+    message: 'Access is limited to approved organizations or roles. Organization: {{current.org}}; roles: {{current.roles}}.',
+    policy: {
+      conditions: [
+        { field: 'org', op: 'eq', value: 'core' },
+        { field: 'roles', op: 'contains', value: 'admin' },
+      ],
+      logic: 'or',
+    },
+  },
+] as const
