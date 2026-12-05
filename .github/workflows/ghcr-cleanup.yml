@@ -1,13 +1,15 @@
 name: Clean up GHCR images
 
-# Every push to a tracked branch rebuilds the same tags: the branch tag itself, its
-# `-amd64` / `-arm64` per-arch tags, and the multi-arch manifest tag. A rebuild moves the
-# tags onto new digests and leaves the previous ones untagged, still taking up storage.
-# This deletes those untagged container versions; anything still tagged is left alone.
+# Every push rebuilds the same branch tags, which leaves the previous digests untagged.
+# Some untagged versions must be kept, though: a per-arch image built with provenance or
+# sbom is an index, and its children are referenced only through that tag, so they carry
+# no tag of their own. Deleting "every untagged version" therefore breaks a tag that is
+# still in use (the pull fails with "manifest unknown") — so this job first walks every
+# tag, records the manifests it references, and only deletes untagged versions that
+# nothing references any more.
 #
-# The action deletes at most 100 versions per run, so this runs daily and keeps up
-# incrementally. It works on GitHub Packages (ghcr.io) only — the Docker Hub images are
-# published by the workflows that use DOCKERHUB_* secrets and are not touched here.
+# The action API deletes one version per call and is capped at the workflow's runtime;
+# running daily keeps up incrementally.
 
 on:
   push:
@@ -17,11 +19,14 @@ on:
     - cron: '37 3 * * *'
   workflow_dispatch:
     inputs:
-      keep:
-        description: 'Untagged versions to keep, newest first'
+      dry_run:
+        description: 'Report what would be deleted instead of deleting'
         required: false
-        default: '0'
-        type: string
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: read
@@ -33,18 +38,94 @@ concurrency:
 
 jobs:
   untagged:
-    name: Delete untagged container versions
+    name: Delete unreferenced untagged versions
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: 'true'
     steps:
       - name: Delete untagged versions of ghcr.io/${{ github.repository_owner }}/new-api
-        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
-        with:
-          # The package belongs to the repository owner, which is the organization the
-          # image is published under.
-          owner: ${{ github.repository_owner }}
-          package-name: new-api
-          package-type: container
-          delete-only-untagged-versions: 'true'
-          min-versions-to-keep: ${{ inputs.keep || 0 }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          OWNER=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          PACKAGE=new-api
+          REGISTRY=ghcr.io
+          ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json'
+
+          TOKEN=$(curl -fsSL -u "${GITHUB_ACTOR}:${GITHUB_TOKEN}" \
+            "https://${REGISTRY}/token?service=${REGISTRY}&scope=repository:${OWNER}/${PACKAGE}:pull" | jq -r .token)
+
+          TAGS=$(curl -fsSL -H "Authorization: Bearer ${TOKEN}" \
+            "https://${REGISTRY}/v2/${OWNER}/${PACKAGE}/tags/list?n=1000")
+          if [ "$(jq -r 'has("tags")' <<<"$TAGS")" != "true" ]; then
+            echo "::error::Could not list the image tags: ${TAGS}"
+            exit 1
+          fi
+
+          LIVE=$(mktemp)
+          BODY=$(mktemp)
+          HEADERS=$(mktemp)
+          trap 'rm -f "$LIVE" "$BODY" "$HEADERS"' EXIT
+
+          # A manifest is live when a tag points at it, or another live manifest (an index)
+          # references it. Walk tags, then walk every index child recursively.
+          resolve() {
+            curl -fsSL -D "$HEADERS" -o "$BODY" -H "Authorization: Bearer ${TOKEN}" \
+              -H "Accept: ${ACCEPT}" "https://${REGISTRY}/v2/${OWNER}/${PACKAGE}/manifests/$1"
+          }
+          append_children() {
+            jq -r '.manifests[]?.digest // empty' "$BODY" >> "$LIVE"
+          }
+
+          jq -r '.tags[]' <<<"$TAGS" > "$BODY.tags"
+          while read -r tag; do
+            resolve "$tag" || { echo "::error::Cannot read tag ${tag}; refusing to delete anything"; exit 1; }
+            awk 'tolower($1) == "docker-content-digest:" { print $2 }' "$HEADERS" | tr -d '\r' >> "$LIVE"
+            append_children
+          done < "$BODY.tags"
+
+          index=0
+          while [ "$index" -lt "$(wc -l < "$LIVE")" ]; do
+            digest=$(sed -n "$((index + 1))p" "$LIVE")
+            index=$((index + 1))
+            [ -n "$digest" ] || continue
+            resolve "$digest" || continue
+            children=$(jq -r '.manifests[]?.digest // empty' "$BODY")
+            for child in $children; do
+              grep -qxF "$child" "$LIVE" || echo "$child" >> "$LIVE"
+            done
+          done
+          sort -u -o "$LIVE" "$LIVE"
+
+          echo "Referenced manifests: $(wc -l < "$LIVE")"
+
+          gh api --paginate "/orgs/${OWNER}/packages/container/${PACKAGE}/versions?per_page=100" |
+            jq -r '.[] | select((.metadata.container.tags // []) | length == 0) | [.id, .name] | @tsv' > "$BODY.untagged"
+
+          deleted=0
+          kept=0
+          while IFS=$'\t' read -r id name; do
+            [ -n "${id:-}" ] || continue
+            case "$name" in
+              sha256:*) ;;
+              *) echo "Skip version ${id}: its name is not a digest ($name)"; kept=$((kept + 1)); continue ;;
+            esac
+            if grep -qxF "$name" "$LIVE"; then
+              kept=$((kept + 1))
+              continue
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Would delete ${name} (${id})"
+            else
+              gh api -X DELETE "/orgs/${OWNER}/packages/container/${PACKAGE}/versions/${id}"
+              echo "Deleted ${name} (${id})"
+            fi
+            deleted=$((deleted + 1))
+            [ "$deleted" -ge 100 ] && { echo "Reached this run's limit of 100"; break; }
+          done < "$BODY.untagged"
+
+          echo "Deleted ${deleted} unreferenced version(s); kept ${kept} untagged version(s) still in use."
