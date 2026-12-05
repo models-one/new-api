@@ -10,6 +10,9 @@ name: Clean up GHCR images
 # published by the workflows that use DOCKERHUB_* secrets and are not touched here.
 
 on:
+  push:
+    branches:
+      - vxh
   schedule:
     - cron: '37 3 * * *'
   workflow_dispatch:
