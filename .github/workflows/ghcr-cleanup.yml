@@ -44,7 +44,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      DRY_RUN: 'true'
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
     steps:
       - name: Delete untagged versions of ghcr.io/${{ github.repository_owner }}/new-api
         shell: bash
