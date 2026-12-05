@@ -65,6 +65,7 @@ func GetStatus(c *gin.Context) {
 		"theme":                       "default",
 		"system_name":                 common.SystemName,
 		"logo":                        common.Logo,
+		"agent_site":                  false,
 		"footer_html":                 common.Footer,
 		"wechat_qrcode":               common.WeChatAccountQRCodeImageURL,
 		"wechat_login":                common.WeChatAuthEnabled,
@@ -169,6 +170,64 @@ func GetStatus(c *gin.Context) {
 		data["custom_oauth_providers"] = providersInfo
 	}
 
+	// 白标商户站点覆盖：完全替换品牌、公告、外链并剥离主站第三方登录与联系方式，杜绝主站信息泄漏。
+	if agentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId); agentId > 0 {
+		if branding, ok := service.GetAgentSiteBranding(agentId, c.Request.Host); ok {
+			scheme := "https"
+			if c.Request.TLS == nil && c.GetHeader("X-Forwarded-Proto") != "https" {
+				scheme = "http"
+			}
+			data["agent_site"] = true
+			data["agent_id"] = branding.AgentId
+			if branding.SiteName != "" {
+				data["system_name"] = branding.SiteName
+			}
+			if branding.SiteLogo != "" {
+				data["logo"] = branding.SiteLogo
+			} else {
+				data["logo"] = ""
+			}
+			data["brand_color"] = branding.BrandColor
+			data["custom_css"] = branding.CustomCss
+			data["footer_html"] = branding.FooterHtml
+			data["docs_link"] = branding.DocsLink
+			data["purchase_url"] = branding.PurchaseUrl
+			data["top_up_link"] = branding.PurchaseUrl
+			data["seo_title"] = branding.SeoTitle
+			data["seo_description"] = branding.SeoDescription
+			data["seo_keywords"] = branding.SeoKeywords
+			data["server_address"] = scheme + "://" + c.Request.Host
+			data["wechat_qrcode"] = ""
+			data["chats"] = "[]"
+			data["api_info_enabled"] = false
+			delete(data, "api_info")
+			data["faq_enabled"] = false
+			delete(data, "faq")
+			if len(branding.Announcements) > 0 {
+				data["announcements_enabled"] = true
+				data["announcements"] = branding.Announcements
+			} else {
+				data["announcements_enabled"] = false
+				delete(data, "announcements")
+			}
+			// 剥离主站 OAuth 配置，防止跳转到主站回调域名
+			data["github_oauth"] = false
+			data["github_client_id"] = ""
+			data["discord_oauth"] = false
+			data["discord_client_id"] = ""
+			data["linuxdo_oauth"] = false
+			data["linuxdo_client_id"] = ""
+			data["telegram_oauth"] = false
+			data["telegram_bot_name"] = ""
+			data["wechat_login"] = false
+			data["oidc_enabled"] = false
+			data["oidc_client_id"] = ""
+			data["passkey_login"] = false
+			delete(data, "custom_oauth_providers")
+		}
+	}
+
+	c.Header("Vary", "Host")
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -178,6 +237,16 @@ func GetStatus(c *gin.Context) {
 }
 
 func GetNotice(c *gin.Context) {
+	c.Header("Vary", "Host")
+	if agentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId); agentId > 0 {
+		c.Header("Cache-Control", "no-store")
+		if branding, ok := service.GetAgentSiteBranding(agentId, c.Request.Host); ok {
+			c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": branding.Notice})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": ""})
+		return
+	}
 	common.OptionMapRWMutex.RLock()
 	notice := common.OptionMap["Notice"]
 	common.OptionMapRWMutex.RUnlock()
@@ -211,6 +280,16 @@ func GetMidjourney(c *gin.Context) {
 }
 
 func GetHomePageContent(c *gin.Context) {
+	c.Header("Vary", "Host")
+	if agentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId); agentId > 0 {
+		c.Header("Cache-Control", "no-store")
+		if branding, ok := service.GetAgentSiteBranding(agentId, c.Request.Host); ok {
+			c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": branding.HomeContent})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": ""})
+		return
+	}
 	common.OptionMapRWMutex.RLock()
 	homePageContent := common.OptionMap["HomePageContent"]
 	common.OptionMapRWMutex.RUnlock()
@@ -232,7 +311,13 @@ func SendEmailVerification(c *gin.Context) {
 	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
 	// The address may not belong to an account yet, so the mail follows the
 	// request language.
-	systemName := map[string]any{"SystemName": common.SystemName}
+	effectiveSystemName := common.SystemName
+	if agentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId); agentId > 0 {
+		if branding, ok := service.GetAgentSiteBranding(agentId, c.Request.Host); ok && branding.SiteName != "" {
+			effectiveSystemName = branding.SiteName
+		}
+	}
+	systemName := map[string]any{"SystemName": effectiveSystemName}
 	subject := i18n.T(c, i18n.MsgEmailVerificationSubject, systemName)
 	content := fmt.Sprintf("<p>%s</p>"+
 		"<p>%s</p>"+
@@ -259,16 +344,31 @@ func SendPasswordResetEmail(c *gin.Context) {
 		return
 	}
 	if user, err := model.GetUniqueUserByEmail(email); err == nil {
+		hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
 		storedEmail := model.NormalizeEmail(user.Email)
-		if storedEmail != "" && storedEmail == email {
+		if storedEmail != "" && storedEmail == email && service.ValidateUserHostAgentScope(user.Id, user.Role, user.ParentAgentId, hostAgentId) == nil {
 			code := common.GenerateVerificationCode(0)
 			common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
-			link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", system_setting.ServerAddress, url.QueryEscape(storedEmail), url.QueryEscape(code))
+			baseURL := system_setting.ServerAddress
+			effectiveSystemName := common.SystemName
+			if hostAgentId > 0 {
+				if branding, ok := service.GetAgentSiteBranding(hostAgentId, c.Request.Host); ok {
+					if branding.SiteName != "" {
+						effectiveSystemName = branding.SiteName
+					}
+					scheme := "https"
+					if c.Request.TLS == nil && c.GetHeader("X-Forwarded-Proto") != "https" {
+						scheme = "http"
+					}
+					baseURL = scheme + "://" + c.Request.Host
+				}
+			}
+			link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", baseURL, url.QueryEscape(storedEmail), url.QueryEscape(code))
 			lang := user.GetSetting().Language
 			if lang == "" {
 				lang = i18n.StatedLang(c)
 			}
-			systemName := map[string]any{"SystemName": common.SystemName}
+			systemName := map[string]any{"SystemName": effectiveSystemName}
 			linkParams := map[string]any{"Link": link}
 			subject := i18n.Translate(lang, i18n.MsgEmailPasswordResetSubject, systemName)
 			content := fmt.Sprintf("<p>%s</p>"+

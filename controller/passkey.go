@@ -433,7 +433,7 @@ func AdminResetPasskey(c *gin.Context) {
 		return
 	}
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, user.Role) {
+	if !canAdminAccessTargetUser(myRole, user) {
 		common.ApiErrorMsg(c, "no permission")
 		return
 	}

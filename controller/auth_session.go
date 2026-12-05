@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
@@ -28,6 +29,12 @@ func RefreshAuth(c *gin.Context) {
 			service.ClearRefreshCookie(c)
 		}
 		writeAuthSessionError(c, err)
+		return
+	}
+	hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+	if scopeErr := service.ValidateUserHostAgentScope(user.Id, user.Role, user.ParentAgentId, hostAgentId); scopeErr != nil {
+		service.ClearRefreshCookie(c)
+		common.ApiErrorStatus(c, http.StatusForbidden, scopeErr)
 		return
 	}
 	service.WriteRefreshCookie(c, bundle.RefreshToken)

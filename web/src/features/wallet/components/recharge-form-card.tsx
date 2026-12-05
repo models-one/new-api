@@ -21,7 +21,7 @@ import { useState, useEffect } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
@@ -217,7 +217,7 @@ export function RechargeFormCard({
       contentClassName='space-y-4 sm:space-y-6'
     >
       {/* Online Topup Section */}
-      {hasAnyTopup ? (
+      {hasAnyTopup && (
         <div className='space-y-4 sm:space-y-6'>
           {hasConfigurableTopup && (
             <>
@@ -487,7 +487,33 @@ export function RechargeFormCard({
             </>
           )}
         </div>
-      ) : (
+      )}
+
+      {!hasAnyTopup && topupLink && (
+        <div className='bg-muted/30 flex flex-col items-start justify-between gap-3 rounded-lg border p-4 sm:flex-row sm:items-center'>
+          <div className='space-y-1'>
+            <p className='text-sm font-medium'>
+              {t('Purchase quota or redeem via external store')}
+            </p>
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'Click the button on the right to open the purchase / top-up page.'
+              )}
+            </p>
+          </div>
+          <a
+            href={topupLink}
+            target='_blank'
+            rel='noopener noreferrer'
+            className={cn(buttonVariants({ size: 'sm' }), 'shrink-0 gap-1.5')}
+          >
+            {t('Go to purchase')}
+            <ExternalLink className='h-3.5 w-3.5' />
+          </a>
+        </div>
+      )}
+
+      {!hasAnyTopup && !topupLink && (
         <Alert>
           <AlertDescription>
             {t(

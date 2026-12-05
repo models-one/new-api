@@ -275,6 +275,9 @@ func RelaySwapFace(c *gin.Context, info *relaycommon.RelayInfo) *dto.MidjourneyR
 		service.MarkRequestPolicySuccess(c, nil)
 	}
 	if billingApplied {
+		if midjourneyTask.Status == "SUCCESS" {
+			service.RecordAgentConsumeEarnings(info, midjourneyTask.Quota)
+		}
 		billingChannelId := midjourneyTask.GetBillingChannelId()
 		tokenName := c.GetString("token_name")
 		logContent := []*common.Message{common.NewMessage("Model fixed price {{model_price}}, group ratio {{group_ratio}}, action {{action}}", map[string]any{
@@ -653,6 +656,9 @@ func RelayMidjourneySubmit(c *gin.Context, relayInfo *relaycommon.RelayInfo) *dt
 		service.MarkRequestPolicySuccess(c, nil)
 	}
 	if billingApplied {
+		if midjourneyTask.Status == "SUCCESS" {
+			service.RecordAgentConsumeEarnings(relayInfo, midjourneyTask.Quota)
+		}
 		billingChannelId := midjourneyTask.GetBillingChannelId()
 		tokenName := c.GetString("token_name")
 		logContent := []*common.Message{common.NewMessage("Model fixed price {{model_price}}, group ratio {{group_ratio}}, action {{action}}, ID {{id}}", map[string]any{

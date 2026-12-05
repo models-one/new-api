@@ -21,6 +21,7 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
+	apiRouter.Use(middleware.AgentDomainResolver())
 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
 	{
 		apiRouter.GET("/setup", controller.GetSetup)
@@ -171,6 +172,47 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.GET("/2fa/stats", controller.Admin2FAStats)
 				adminRoute.DELETE("/:id/2fa", controller.AdminDisable2FA)
 			}
+		}
+
+		// 无限多级代理与白标商户接口
+		agentRoute := apiRouter.Group("/agent")
+		agentRoute.Use(middleware.UserAuth())
+		{
+			agentRoute.GET("/self", controller.GetSelfAgent)
+			agentRoute.GET("/sub-users", controller.GetMerchantSubUsers)
+			agentRoute.POST("/sub-users/:id/transfer", middleware.CriticalRateLimit(), controller.TransferMerchantSubUserQuota)
+			agentRoute.GET("/children", controller.GetChildAgents)
+			agentRoute.POST("/children", middleware.CriticalRateLimit(), controller.CreateSubAgent)
+			agentRoute.PUT("/children/:id/rebate", middleware.CriticalRateLimit(), controller.SetChildAgentRebateRate)
+			agentRoute.GET("/pricing", controller.GetSelfAgentPricing)
+			agentRoute.PUT("/pricing/sell", middleware.CriticalRateLimit(), controller.SetSelfAgentSellRate)
+			agentRoute.GET("/children/:id/pricing", controller.GetChildAgentPricing)
+			agentRoute.PUT("/children/:id/pricing/cost", middleware.CriticalRateLimit(), controller.SetChildAgentCostRate)
+			agentRoute.GET("/domains", controller.GetAgentDomains)
+			agentRoute.GET("/domains/server-info", controller.GetAgentDnsServerInfo)
+			agentRoute.POST("/domains", middleware.CriticalRateLimit(), controller.BindAgentDomain)
+			agentRoute.POST("/domains/:id/verify", middleware.CriticalRateLimit(), controller.VerifyAgentDomain)
+			agentRoute.PUT("/domains/:id/branding", controller.UpdateAgentDomainBranding)
+			agentRoute.DELETE("/domains/:id", middleware.CriticalRateLimit(), controller.UnbindAgentDomain)
+			agentRoute.POST("/upload/logo", middleware.CriticalRateLimit(), controller.UploadAgentLogo)
+			agentRoute.GET("/ledger", controller.GetAgentLedger)
+			agentRoute.GET("/withdraw", controller.GetAgentWithdraws)
+			agentRoute.POST("/withdraw", middleware.CriticalRateLimit(), controller.CreateAgentWithdraw)
+			agentRoute.POST("/wallet/transfer-to-quota", middleware.CriticalRateLimit(), controller.TransferAgentEarningToQuota)
+		}
+		agentAdminRoute := apiRouter.Group("/agent/admin")
+		agentAdminRoute.Use(middleware.RootAuth())
+		{
+			agentAdminRoute.GET("/list", controller.GetAdminAgentList)
+			agentAdminRoute.GET("/pricing", controller.GetAdminAgentPricing)
+			agentAdminRoute.POST("/", middleware.CriticalRateLimit(), controller.CreatePlatformAgent)
+			agentAdminRoute.PUT("/pricing/cost", middleware.CriticalRateLimit(), controller.SetPlatformAgentCostRate)
+			agentAdminRoute.PUT("/rebate", middleware.CriticalRateLimit(), controller.SetPlatformAgentRebateRate)
+			agentAdminRoute.POST("/freeze", middleware.CriticalRateLimit(), controller.FreezeAgent)
+			agentAdminRoute.POST("/unfreeze", middleware.CriticalRateLimit(), controller.UnfreezeAgent)
+			agentAdminRoute.POST("/promote", middleware.CriticalRateLimit(), controller.PromoteAgentChildren)
+			agentAdminRoute.GET("/withdraw/pending", controller.GetPendingAgentWithdraws)
+			agentAdminRoute.PUT("/withdraw/:id/review", middleware.CriticalRateLimit(), controller.ReviewAgentWithdraw)
 		}
 
 		// Subscription billing (plans, purchase, admin management)

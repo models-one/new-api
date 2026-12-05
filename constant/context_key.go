@@ -62,6 +62,11 @@ const (
 	ContextKeyUsingGroup  ContextKey = "group"
 	ContextKeyUserName    ContextKey = "username"
 
+	// ContextKeyAgentId 由白标域名中间件按请求 Host 解析出的商户/代理 id，0/缺失表示主站。
+	ContextKeyAgentId ContextKey = "agent_id"
+	// ContextKeyUserParentAgentId 当前认证用户的归属商户/代理 id，0 表示主站直属用户。
+	ContextKeyUserParentAgentId ContextKey = "user_parent_agent_id"
+
 	ContextKeyLocalCountTokens ContextKey = "local_count_tokens"
 
 	ContextKeySystemPromptOverride ContextKey = "system_prompt_override"

@@ -148,6 +148,13 @@ func recordLoginAudit(user *model.User, c *gin.Context) {
 // pending legacy GitHub binding rewrite travels inside the challenge and is
 // written only when the verification completes.
 func setupLogin(user *model.User, migration *service.LegacyGitHubMigration, c *gin.Context) {
+	if user != nil {
+		hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+		if err := service.ValidateUserHostAgentScope(user.Id, user.Role, user.ParentAgentId, hostAgentId); err != nil {
+			common.ApiErrorStatus(c, http.StatusForbidden, err)
+			return
+		}
+	}
 	challenge, err := service.StartLoginVerification(user, loginMethodFromContext(c), migration)
 	if err != nil {
 		writeSecurityOperationError(c, err)
@@ -169,6 +176,11 @@ func setupLoginAtAuthVersion(user *model.User, expectedAuthVersion int64, c *gin
 	currentUser, err := model.GetSelfUserById(user.Id)
 	if err != nil {
 		common.ApiError(c, err)
+		return
+	}
+	hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+	if err := service.ValidateUserHostAgentScope(currentUser.Id, currentUser.Role, currentUser.ParentAgentId, hostAgentId); err != nil {
+		common.ApiErrorStatus(c, http.StatusForbidden, err)
 		return
 	}
 	var bundle *service.AuthBundle
@@ -271,14 +283,21 @@ func Register(c *gin.Context) {
 		common.ApiErrorT(c, "Username already exists or has been deleted")
 		return
 	}
+	hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+	if err := service.ValidateHostAgentAvailableForRegistration(hostAgentId); err != nil {
+		common.ApiErrorStatus(c, http.StatusForbidden, err)
+		return
+	}
 	affCode := user.AffCode // this code is the inviter's code, not the user's own code
 	inviterId, _ := model.GetUserIdByAffCode(affCode)
+	inviterId, assignedAgentId := service.ResolveRegistrationAttribution(inviterId, hostAgentId)
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		DisplayName: user.Username,
-		InviterId:   inviterId,
-		Role:        common.RoleCommonUser, // 明确设置角色为普通用户
+		Username:      user.Username,
+		Password:      user.Password,
+		DisplayName:   user.Username,
+		InviterId:     inviterId,
+		ParentAgentId: assignedAgentId,
+		Role:          common.RoleCommonUser, // 明确设置角色为普通用户
 	}
 	if common.EmailVerificationEnabled {
 		cleanUser.Email = user.Email
@@ -338,7 +357,8 @@ func Register(c *gin.Context) {
 func GetAllUsers(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
-	users, total, err := model.GetAllUsers(pageInfo, sortOptions)
+	onlyMainSite := c.GetInt("role") < common.RoleRootUser
+	users, total, err := model.GetAllUsersScoped(pageInfo, onlyMainSite, sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -368,7 +388,8 @@ func SearchUsers(c *gin.Context) {
 	}
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
-	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
+	onlyMainSite := c.GetInt("role") < common.RoleRootUser
+	users, total, err := model.SearchUsersScoped(keyword, group, role, status, onlyMainSite, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -384,6 +405,17 @@ func canManageTargetRole(myRole int, targetRole int) bool {
 	return myRole == common.RoleRootUser || myRole > targetRole
 }
 
+// canAdminAccessTargetUser 控制非超管管理员只能查看与管理平台直属用户（ParentAgentId == 0），仅超管可查看全部下级用户。
+func canAdminAccessTargetUser(myRole int, target *model.User) bool {
+	if target == nil || !canManageTargetRole(myRole, target.Role) {
+		return false
+	}
+	if myRole < common.RoleRootUser && target.ParentAgentId > 0 {
+		return false
+	}
+	return true
+}
+
 func GetUser(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -396,7 +428,7 @@ func GetUser(c *gin.Context) {
 		return
 	}
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, user.Role) {
+	if !canAdminAccessTargetUser(myRole, user) {
 		common.ApiErrorT(c, "No permission to access users of same or higher level")
 		return
 	}
@@ -517,6 +549,7 @@ func buildSelfUserData(user *model.User) map[string]any {
 		"aff_quota":         user.AffQuota,
 		"aff_history_quota": user.AffHistoryQuota,
 		"inviter_id":        user.InviterId,
+		"parent_agent_id":   user.ParentAgentId,
 		"linux_do_id":       user.LinuxDOId,
 		"setting":           user.Setting,
 		"stripe_customer":   user.StripeCustomer,
@@ -675,8 +708,9 @@ func UpdateUser(c *gin.Context) {
 		return
 	}
 	updatedUser.Role = originUser.Role
+	updatedUser.ParentAgentId = originUser.ParentAgentId
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, originUser.Role) {
+	if !canAdminAccessTargetUser(myRole, originUser) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
 		return
 	}
@@ -753,7 +787,7 @@ func AdminClearUserBinding(c *gin.Context) {
 	}
 
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, user.Role) {
+	if !canAdminAccessTargetUser(myRole, user) {
 		common.ApiErrorT(c, "No permission to access users of same or higher level")
 		return
 	}
@@ -938,7 +972,7 @@ func DeleteUser(c *gin.Context) {
 		return
 	}
 	myRole := c.GetInt("role")
-	if myRole <= originUser.Role {
+	if myRole <= originUser.Role || !canAdminAccessTargetUser(myRole, originUser) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
 		return
 	}
@@ -1113,7 +1147,7 @@ func ManageUser(c *gin.Context) {
 		return
 	}
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, user.Role) {
+	if !canAdminAccessTargetUser(myRole, &user) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
 		return
 	}

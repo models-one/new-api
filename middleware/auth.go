@@ -66,6 +66,11 @@ func authHelper(c *gin.Context, minRole int) {
 		abortWithWebMessage(c, http.StatusForbidden, "AUTH_INSUFFICIENT_PRIVILEGE", common.NewMessage("Unauthorized, insufficient privileges"))
 		return
 	}
+	hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+	if scopeErr := service.ValidateUserHostAgentScope(user.Id, user.Role, user.ParentAgentId, hostAgentId); scopeErr != nil {
+		abortWithWebMessage(c, http.StatusForbidden, "AUTH_DOMAIN_MISMATCH", common.NewMessage(scopeErr.Error()))
+		return
+	}
 	var lookup *accessTokenLookup
 	if useAccessToken {
 		lookup = requestAccessTokenLookup(c)
@@ -116,6 +121,12 @@ func TryUserAuth() func(c *gin.Context) {
 		if credentialKind == dashboardCredentialPAT {
 			lookup = requestAccessTokenLookup(c)
 			if user.Status != common.UserStatusEnabled || !enforceAccessTokenRoute(c, lookup, false) {
+				credentialKind = dashboardCredentialUnmatched
+			}
+		}
+		if credentialKind != dashboardCredentialUnmatched {
+			hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+			if service.ValidateUserHostAgentScope(user.Id, user.Role, user.ParentAgentId, hostAgentId) != nil {
 				credentialKind = dashboardCredentialUnmatched
 			}
 		}
@@ -523,6 +534,11 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			c.Abort()
 			return
 		}
+		if err := service.ValidateAgentChainActiveForUser(userCache.ParentAgentId); err != nil {
+			common.ApiErrorStatus(c, http.StatusForbidden, err)
+			c.Abort()
+			return
+		}
 
 		c.Set("id", token.UserId)
 		c.Set("token_id", token.Id)
@@ -625,6 +641,10 @@ func TokenAuth() func(c *gin.Context) {
 		userEnabled := userCache.Status == common.UserStatusEnabled
 		if !userEnabled {
 			abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgAuthUserBanned))
+			return
+		}
+		if err := service.ValidateAgentChainActiveForUser(userCache.ParentAgentId); err != nil {
+			abortWithOpenAiMessage(c, http.StatusForbidden, err.Error())
 			return
 		}
 

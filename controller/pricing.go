@@ -40,6 +40,8 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 }
 
 func GetPricing(c *gin.Context) {
+	userId := c.GetInt("id")
+	hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 	usableGroup := service.GetUserUsableGroups(userGroup)
 	pricing := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
@@ -48,6 +50,17 @@ func GetPricing(c *gin.Context) {
 		if _, ok := usableGroup[group]; !ok {
 			delete(groupRatio, group)
 			continue
+		}
+		if userId > 0 {
+			if agentRatio, ok := service.AgentGroupRatio(userId, group); ok {
+				groupRatio[group] = agentRatio
+				continue
+			}
+		} else if hostAgentId > 0 {
+			if domainRatio, ok := service.AgentDomainGroupRatio(hostAgentId, group); ok {
+				groupRatio[group] = domainRatio
+				continue
+			}
 		}
 		if userGroup != "" {
 			if ratio, ok := ratio_setting.GetGroupGroupRatio(userGroup, group); ok {

@@ -88,6 +88,9 @@ type RelayInfo struct {
 	UserId            int
 	UsingGroup        string // 使用的分组，当auto跨分组重试时，会变动
 	UserGroup         string // 用户所在分组
+	// AgentPricing 商户/多级代理定价链路快照，单次请求解析一次后在预扣费与结算阶段复用。
+	AgentPricing       *hosttypes.AgentPricingChain
+	DeferAgentEarnings bool // 异步任务提交阶段置 true，待任务终态成功并完成差额重算后再计提分润
 	TokenUnlimited    bool
 	StartTime         time.Time
 	FirstResponseTime time.Time

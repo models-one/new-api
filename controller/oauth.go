@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
@@ -510,11 +511,17 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 	}
 	user.Role = common.RoleCommonUser
 	user.Status = common.UserStatusEnabled
+	hostAgentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId)
+	if err := service.ValidateHostAgentAvailableForRegistration(hostAgentId); err != nil {
+		return nil, nil, err
+	}
+	user.ParentAgentId = hostAgentId
 
 	// Handle affiliate code
 	inviterId := 0
 	if affiliateCode != "" {
 		inviterId, _ = model.GetUserIdByAffCode(affiliateCode)
+		inviterId = service.ResolveInviterOnHostDomain(inviterId, hostAgentId)
 	}
 	user.InviterId = inviterId
 

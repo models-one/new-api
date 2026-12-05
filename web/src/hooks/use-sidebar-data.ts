@@ -27,10 +27,12 @@ import {
   LayoutDashboard,
   ListTodo,
   MessageSquare,
+  Network,
   PlugZap,
   Radio,
   ServerCog,
   Settings,
+  Share2,
   ShieldCheck,
   Ticket,
   User,
@@ -41,6 +43,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarBadges, SidebarData } from '@/components/layout/types'
+import { useIsAgent } from '@/features/agent/use-is-agent'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -51,6 +54,7 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
+  const isAgent = useIsAgent()
 
   return {
     navGroups: [
@@ -117,6 +121,15 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: '/wallet',
             icon: Wallet,
           },
+          ...(isAgent
+            ? [
+                {
+                  title: t('Agent Console'),
+                  url: '/agent' as const,
+                  icon: Network,
+                },
+              ]
+            : []),
           {
             title: t('Profile'),
             url: '/profile',
@@ -147,6 +160,12 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Users'),
             url: '/users',
             icon: Users,
+          },
+          {
+            title: t('Agents'),
+            url: '/agents',
+            icon: Share2,
+            requiredRole: ROLE.SUPER_ADMIN,
           },
           {
             title: t('Redemption Codes'),

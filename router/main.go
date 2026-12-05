@@ -7,12 +7,16 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
 func SetRouter(router *gin.Engine, assets WebAssets) {
+	router.GET("/agent-assets/:agent_id/:filename", controller.ServeAgentAsset)
+	router.HEAD("/agent-assets/:agent_id/:filename", controller.ServeAgentAsset)
+	router.GET("/internal/caddy/ask", controller.CaddyAskAgentDomain)
 	SetApiRouter(router)
 	SetDashboardRouter(router)
 	SetRelayRouter(router)

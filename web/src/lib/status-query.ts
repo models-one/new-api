@@ -91,14 +91,24 @@ export function mapStatusDataToConfig(
     ),
   }
 
+  const isAgentSite = Boolean(data.agent_site)
+  const rawLogo = (data.logo as string | undefined)?.trim()
+
   return {
     systemName: (data.system_name as string | undefined) || DEFAULT_SYSTEM_NAME,
-    logo: (data.logo as string | undefined) || DEFAULT_LOGO,
+    logo: rawLogo || (isAgentSite ? '' : DEFAULT_LOGO),
     footerHtml: data.footer_html as string | undefined,
     demoSiteEnabled: data.demo_site_enabled as boolean | undefined,
     displayTokenStatEnabled: data.display_token_stat_enabled as
       | boolean
       | undefined,
+    agentSite: isAgentSite,
+    brandColor: (data.brand_color as string | undefined) || '',
+    customCss: (data.custom_css as string | undefined) || '',
+    seoTitle: (data.seo_title as string | undefined) || '',
+    seoDescription: (data.seo_description as string | undefined) || '',
+    seoKeywords: (data.seo_keywords as string | undefined) || '',
+    purchaseUrl: (data.purchase_url as string | undefined) || '',
     currency,
   }
 }

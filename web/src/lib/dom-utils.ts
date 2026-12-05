@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { SystemConfig } from '@/stores/system-config-store'
+
 export function applyFaviconToDom(url: string) {
   if (typeof document === 'undefined' || !url) return
   try {
@@ -30,5 +32,62 @@ export function applyFaviconToDom(url: string) {
     document.head.appendChild(link)
   } catch {
     // Ignore malformed URLs
+  }
+}
+
+function upsertMetaTag(name: string, content: string) {
+  let meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)
+  if (!content) {
+    meta?.remove()
+    return
+  }
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = name
+    document.head.appendChild(meta)
+  }
+  meta.content = content
+}
+
+const AGENT_STYLE_ELEMENT_ID = 'newapi-agent-whitelabel-style'
+
+export function applyAgentWhiteLabelToDom(config: Partial<SystemConfig>) {
+  if (typeof document === 'undefined') return
+
+  const title = config.seoTitle?.trim() || (config.agentSite ? config.systemName?.trim() : '')
+  if (title) {
+    document.title = title
+  }
+  if (config.agentSite || config.seoDescription) {
+    upsertMetaTag('description', config.seoDescription?.trim() ?? '')
+  }
+  if (config.agentSite || config.seoKeywords) {
+    upsertMetaTag('keywords', config.seoKeywords?.trim() ?? '')
+  }
+
+  const brandColor = config.brandColor?.trim() ?? ''
+  const customCss = config.customCss?.trim() ?? ''
+  const existingStyle = document.querySelector<HTMLStyleElement>(
+    `#${AGENT_STYLE_ELEMENT_ID}`
+  )
+
+  if (!brandColor && !customCss) {
+    existingStyle?.remove()
+    return
+  }
+
+  const rules: string[] = []
+  if (/^#[0-9a-fA-F]{3,8}$/.test(brandColor)) {
+    rules.push(`:root, .dark { --primary: ${brandColor}; --ring: ${brandColor}; }`)
+  }
+  if (customCss) {
+    rules.push(customCss)
+  }
+
+  const styleEl = existingStyle ?? document.createElement('style')
+  styleEl.id = AGENT_STYLE_ELEMENT_ID
+  styleEl.textContent = rules.join('\n')
+  if (!existingStyle) {
+    document.head.appendChild(styleEl)
   }
 }

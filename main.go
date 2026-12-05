@@ -223,6 +223,7 @@ func main() {
 	server.Use(middleware.RequestId())
 	server.Use(middleware.Version())
 	server.Use(middleware.I18n())
+	server.Use(middleware.AgentDomainResolver())
 	middleware.SetUpLogger(server)
 	InjectUmamiAnalytics()
 	InjectGoogleAnalytics()
@@ -411,6 +412,8 @@ func InitResources() error {
 	}
 
 	service.StartAuthArtifactCleanup()
+	service.StartAgentEarningsSettleTask()
+	service.InvalidateAgentDomainCacheHook = middleware.InvalidateAgentDomainCache
 
 	return nil
 }

@@ -376,6 +376,14 @@ func migrateDB() error {
 		&CasbinRule{},
 		&AuthzRole{},
 		&UserAccessToken{},
+		&Agent{},
+		&AgentDomain{},
+		&AgentGroupCost{},
+		&AgentGroupSell{},
+		&AgentEarningsOutbox{},
+		&AgentLedger{},
+		&AgentWithdrawRequest{},
+		&AgentAuditLog{},
 	)
 	if err != nil {
 		return err

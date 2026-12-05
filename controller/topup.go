@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
@@ -122,6 +123,22 @@ func GetTopUpInfo(c *gin.Context) {
 		"amount_options":          operation_setting.GetPaymentSetting().AmountOptions,
 		"discount":                operation_setting.GetPaymentSetting().AmountDiscount,
 		"topup_link":              common.TopUpLink,
+	}
+	if agentId := common.GetContextKeyInt(c, constant.ContextKeyAgentId); agentId > 0 {
+		// 白标商户站点隔离主站在线收款通道，仅展示商户配置的自有购买/充值引导链接。
+		data["enable_online_topup"] = false
+		data["enable_stripe_topup"] = false
+		data["enable_creem_topup"] = false
+		data["enable_waffo_topup"] = false
+		data["enable_waffo_pancake_topup"] = false
+		data["pay_methods"] = []map[string]string{}
+		data["creem_products"] = nil
+		data["waffo_pay_methods"] = nil
+		if branding, ok := service.GetAgentSiteBranding(agentId, c.Request.Host); ok {
+			data["topup_link"] = branding.PurchaseUrl
+		} else {
+			data["topup_link"] = ""
+		}
 	}
 	common.ApiSuccess(c, data)
 }

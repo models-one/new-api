@@ -48,10 +48,12 @@ const MoreIcon = () => (
 export function Hero(props: HeroProps) {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const docsUrl =
-    (status?.docs_link as string | undefined) || 'https://docs.newapi.pro'
+  const rawDocsLink = (status?.docs_link as string | undefined)?.trim()
+  const isAgentSite = Boolean(status?.agent_site)
+  const docsUrl = rawDocsLink || (isAgentSite ? '' : 'https://docs.newapi.pro')
 
   const renderDocsButton = () => {
+    if (!docsUrl) return null
     const isExternal = docsUrl.startsWith('http')
     if (isExternal) {
       return (

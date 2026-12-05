@@ -805,6 +805,7 @@ func executeTaskSubmissionWith(
 		OriginModelName: relayInfo.OriginModelName,
 		PerCallBilling:  common.StringsContains(constant.TaskPricePatches, relayInfo.OriginModelName) || relayInfo.PriceData.UsePrice,
 		TieredSnapshot:  relayInfo.TieredBillingSnapshot,
+		AgentPricing:    relayInfo.AgentPricing,
 	}
 	task.Quota = result.Quota
 	task.Data = result.TaskData
@@ -867,6 +868,9 @@ func executeTaskSubmissionWith(
 	stage = "settle"
 	diagnostics.durable(task)
 	diagnostics.settleStart(task, result.Quota)
+	if !immediateTerminal || task.Status == model.TaskStatusFailure {
+		relayInfo.DeferAgentEarnings = true
+	}
 
 	if settleErr := service.SettleBilling(c, relayInfo, result.Quota); settleErr != nil {
 		common.SysError(common.LogText("settle task billing error: %s", settleErr.Error()))

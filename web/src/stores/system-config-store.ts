@@ -44,6 +44,13 @@ export interface SystemConfig {
   footerHtml?: string
   demoSiteEnabled?: boolean
   displayTokenStatEnabled?: boolean
+  agentSite?: boolean
+  brandColor?: string
+  customCss?: string
+  seoTitle?: string
+  seoDescription?: string
+  seoKeywords?: string
+  purchaseUrl?: string
   currency: CurrencyConfig
 }
 

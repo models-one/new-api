@@ -89,6 +89,11 @@ func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuo
 			return err
 		}
 
+		// 仅在钱包扣费实际成功、非订阅套餐且非待轮询异步任务时计提多级商户/代理分润。
+		if actualQuota > 0 && !relayInfo.DeferAgentEarnings && relayInfo.BillingSource != BillingSourceSubscription {
+			RecordAgentConsumeEarnings(relayInfo, actualQuota)
+		}
+
 		// 发送额度通知（订阅计费使用订阅剩余额度）
 		if actualQuota != 0 {
 			if relayInfo.BillingSource == BillingSourceSubscription {
@@ -103,7 +108,12 @@ func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuo
 	// 回退：无 BillingSession 时使用旧路径
 	quotaDelta := actualQuota - relayInfo.FinalPreConsumedQuota
 	if quotaDelta != 0 {
-		return PostConsumeQuota(relayInfo, quotaDelta, relayInfo.FinalPreConsumedQuota, true)
+		if err := PostConsumeQuota(relayInfo, quotaDelta, relayInfo.FinalPreConsumedQuota, true); err != nil {
+			return err
+		}
+	}
+	if actualQuota > 0 && !relayInfo.DeferAgentEarnings && relayInfo.BillingSource != BillingSourceSubscription {
+		RecordAgentConsumeEarnings(relayInfo, actualQuota)
 	}
 	return nil
 }

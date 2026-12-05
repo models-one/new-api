@@ -60,6 +60,14 @@ func TestMain(m *testing.M) {
 		&model.UserSubscription{},
 		&model.SystemTask{},
 		&model.SystemTaskLock{},
+		&model.Agent{},
+		&model.AgentDomain{},
+		&model.AgentGroupCost{},
+		&model.AgentGroupSell{},
+		&model.AgentEarningsOutbox{},
+		&model.AgentLedger{},
+		&model.AgentWithdrawRequest{},
+		&model.AgentAuditLog{},
 	); err != nil {
 		panic("failed to migrate: " + err.Error())
 	}

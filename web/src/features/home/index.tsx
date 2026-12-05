@@ -95,27 +95,43 @@ export function Home() {
     const contentIsHtml = isLikelyHtml(content)
 
     if (contentIsHtml) {
+      const isFullHtmlDoc = /^\s*(?:<!doctype\s+html|<html\b)/i.test(content)
+      if (isFullHtmlDoc) {
+        return (
+          <PublicLayout showMainContainer={false}>
+            <RichContent
+              mode='html'
+              htmlVariant='isolated'
+              content={content}
+              className='custom-home-content'
+            />
+          </PublicLayout>
+        )
+      }
       return (
         <PublicLayout showMainContainer={false}>
-          <RichContent
-            mode='html'
-            htmlVariant='isolated'
-            content={content}
-            className='custom-home-content'
-          />
+          <div className='mx-auto min-h-[calc(100vh-14rem)] max-w-6xl px-4 py-8'>
+            <RichContent
+              mode='html'
+              content={content}
+              className='custom-home-content'
+            />
+          </div>
+          <Footer />
         </PublicLayout>
       )
     }
 
     return (
-      <PublicLayout>
-        <div className='mx-auto max-w-6xl px-4 py-8'>
+      <PublicLayout showMainContainer={false}>
+        <div className='mx-auto min-h-[calc(100vh-14rem)] max-w-6xl px-4 py-8'>
           <RichContent
             mode='markdown'
             content={content}
             className='custom-home-content'
           />
         </div>
+        <Footer />
       </PublicLayout>
     )
   }

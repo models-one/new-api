@@ -67,6 +67,13 @@ func isAllowedSessionOrigin(request *http.Request, origin string) bool {
 	if err == nil && subtle.ConstantTimeCompare([]byte(origin), []byte(requestOrigin)) == 1 {
 		return true
 	}
+	// 已验证白标商户域名常部署在反代（Nginx/Caddy/Cloudflare）终止 TLS 之后，允许同 Host 的 https Origin。
+	if requestScheme == "http" && resolveAgentIdByHost(normalizeHost(request.Host)) > 0 {
+		if httpsOrigin, err := common.NormalizeOrigin("https://" + request.Host); err == nil &&
+			subtle.ConstantTimeCompare([]byte(origin), []byte(httpsOrigin)) == 1 {
+			return true
+		}
+	}
 	for _, trustedOrigin := range common.SessionCookieTrustedURLs {
 		if subtle.ConstantTimeCompare([]byte(origin), []byte(trustedOrigin)) == 1 {
 			return true

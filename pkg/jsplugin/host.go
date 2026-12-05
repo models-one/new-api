@@ -14,6 +14,8 @@ import (
 // decided at admission.
 var reservedRouteNamespaces = []string{
 	"/assets",
+	"/agent-assets",
+	"/internal",
 	"/setup",
 	"/v1/tasks",
 	"/console",
@@ -39,6 +41,8 @@ var reservedRouteNamespaces = []string{
 	"/503",
 	"/chat2link",
 	"/system-settings",
+	"/agent",
+	"/agents",
 	"/channels",
 	"/chat",
 	"/dashboard",

@@ -493,7 +493,7 @@ func GetUserOAuthBindingsByAdmin(c *gin.Context) {
 	}
 
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, targetUser.Role) {
+	if !canAdminAccessTargetUser(myRole, targetUser) {
 		common.ApiErrorMsg(c, "no permission")
 		return
 	}
@@ -568,7 +568,7 @@ func UnbindCustomOAuthByAdmin(c *gin.Context) {
 	}
 
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, targetUser.Role) {
+	if !canAdminAccessTargetUser(myRole, targetUser) {
 		common.ApiErrorMsg(c, "no permission")
 		return
 	}

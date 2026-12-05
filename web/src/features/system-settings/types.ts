@@ -398,6 +398,11 @@ export type OperationsSettings = {
   'perf_metrics_setting.flush_interval': number
   'perf_metrics_setting.bucket_time': 'hour' | 'minute' | '5min'
   'perf_metrics_setting.retention_days': number
+  'agent_setting.enabled': boolean
+  'agent_setting.server_target': string
+  'agent_setting.cost_raise_delay_hours': number
+  'agent_setting.earnings_window_hours': number
+  'agent_setting.min_withdraw_quota': number
 }
 
 export type SecuritySettings = {
