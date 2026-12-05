@@ -8,12 +8,15 @@ name: Clean up GHCR images
 # tag, records the manifests it references, and only deletes untagged versions that
 # nothing references any more.
 #
-# The action API deletes one version per call and is capped at the workflow's runtime;
-# running daily keeps up incrementally.
+# The GitHub API deletes one version per call, so this runs after every image push and
+# once a day. Only the copy of this file on the default branch fires the schedule; the
+# push trigger below runs it from whichever branch published an image.
 
 on:
   push:
     branches:
+      - mb_dev
+      - new_UI
       - vxh
   schedule:
     - cron: '37 3 * * *'
