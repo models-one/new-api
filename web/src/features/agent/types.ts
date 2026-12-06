@@ -99,6 +99,7 @@ export interface AgentAnnouncementItem {
 
 export interface AgentDnsServerInfo {
   server_target: string
+  recommended_record?: 'CNAME' | 'A'
   verify_subdomain: string
   verify_token_prefix: string
 }

@@ -322,6 +322,23 @@ func TestMerchantLogoUploadSecurityAndBrandingNoticeLinks(t *testing.T) {
 	_, ok = ResolveSafeAgentAssetPath(parts[0], "../etc/passwd")
 	assert.False(t, ok)
 
+	// 默认 CNAME 解析目标为 models.one，且支持管理员自定义域名/IP 并自动规整，禁止商户抢绑平台解析域名
+	prevTarget := operation_setting.GetAgentSetting().ServerTarget
+	t.Cleanup(func() { operation_setting.GetAgentSetting().ServerTarget = prevTarget })
+	operation_setting.GetAgentSetting().ServerTarget = ""
+	dnsDefault := GetAgentDnsServerInfo()
+	assert.Equal(t, "models.one", dnsDefault.ServerTarget)
+	assert.Equal(t, "CNAME", dnsDefault.RecommendedRecord)
+	_, err = BindAgentDomain(owner.Id, "https://Models.One/")
+	assert.ErrorIs(t, err, ErrAgentDomainReserved)
+
+	operation_setting.GetAgentSetting().ServerTarget = "https://CNAME.Models.One:443/"
+	dnsCustom := GetAgentDnsServerInfo()
+	assert.Equal(t, "cname.models.one", dnsCustom.ServerTarget)
+	assert.Equal(t, "CNAME", dnsCustom.RecommendedRecord)
+	_, err = BindAgentDomain(owner.Id, "cname.models.one")
+	assert.ErrorIs(t, err, ErrAgentDomainReserved)
+
 	// 域名绑定 + DNS 验证（同时测试子域名与顶级域名/根域名 + URL 粘贴规整）
 	domRow, err := BindAgentDomain(owner.Id, "Ai.MyShop.com")
 	require.NoError(t, err)

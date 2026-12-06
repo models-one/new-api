@@ -69,13 +69,23 @@ type AgentSettingsSectionProps = {
   defaultValues: FlatAgentDefaults
 }
 
+function normalizeServerTarget(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/[/?#\\].*$/, '')
+    .replace(/\.+$/, '')
+  return cleaned || 'models.one'
+}
+
 function toFormDefaults(
   defaults: AgentSettingsSectionProps['defaultValues']
 ): AgentFormInput {
   return {
     agent_setting: {
       enabled: defaults['agent_setting.enabled'],
-      server_target: defaults['agent_setting.server_target'] ?? '',
+      server_target: defaults['agent_setting.server_target'] || 'models.one',
       cost_raise_delay_hours: defaults['agent_setting.cost_raise_delay_hours'],
       earnings_window_hours: defaults['agent_setting.earnings_window_hours'],
       min_withdraw_quota: defaults['agent_setting.min_withdraw_quota'],
@@ -86,7 +96,9 @@ function toFormDefaults(
 function toFlatValues(values: AgentFormValues): FlatAgentDefaults {
   return {
     'agent_setting.enabled': values.agent_setting.enabled,
-    'agent_setting.server_target': values.agent_setting.server_target.trim(),
+    'agent_setting.server_target': normalizeServerTarget(
+      values.agent_setting.server_target
+    ),
     'agent_setting.cost_raise_delay_hours':
       values.agent_setting.cost_raise_delay_hours,
     'agent_setting.earnings_window_hours':
@@ -159,13 +171,15 @@ export function AgentSettingsSection(props: AgentSettingsSectionProps) {
             name='agent_setting.server_target'
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('DNS server target (IP or CNAME)')}</FormLabel>
+                <FormLabel>
+                  {t('Merchant CNAME target domain (or IP)')}
+                </FormLabel>
                 <FormControl>
-                  <Input placeholder='cname.example.com / 203.0.113.10' {...field} />
+                  <Input placeholder='models.one' {...field} />
                 </FormControl>
                 <FormDescription>
                   {t(
-                    'Displayed in merchant domain setup instructions so merchants know where to point their A or CNAME record.'
+                    'Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).'
                   )}
                 </FormDescription>
               </FormItem>

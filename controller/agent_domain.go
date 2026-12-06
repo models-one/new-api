@@ -187,13 +187,17 @@ func CaddyAskAgentDomain(c *gin.Context) {
 		c.Status(http.StatusForbidden)
 		return
 	}
-	if !operation_setting.GetAgentSetting().Enabled {
-		c.Status(http.StatusNotFound)
-		return
-	}
 	domain := strings.TrimSpace(strings.ToLower(c.Query("domain")))
 	if domain == "" {
 		c.Status(http.StatusBadRequest)
+		return
+	}
+	if service.IsPlatformOwnDomain(domain) {
+		c.Status(http.StatusOK)
+		return
+	}
+	if !operation_setting.GetAgentSetting().Enabled {
+		c.Status(http.StatusNotFound)
 		return
 	}
 	if !service.IsVerifiedActiveAgentDomain(domain) {

@@ -90,17 +90,17 @@ function getDnsRecordHostHints(domain: string): {
 } {
   const parts = domain.toLowerCase().split('.').filter(Boolean)
   if (parts.length <= 2) {
-    return { recordHost: '@', txtHost: '_domain-verify / @' }
+    return { recordHost: '@', txtHost: '_domain-verify' }
   }
   const lastTwo = `${parts.at(-2) ?? ''}.${parts.at(-1) ?? ''}`
   const rootLabelCount = MULTI_LABEL_PUBLIC_SUFFIXES.has(lastTwo) ? 3 : 2
   if (parts.length <= rootLabelCount) {
-    return { recordHost: '@', txtHost: '_domain-verify / @' }
+    return { recordHost: '@', txtHost: '_domain-verify' }
   }
   const subPrefix = parts.slice(0, parts.length - rootLabelCount).join('.')
   return {
     recordHost: subPrefix,
-    txtHost: `_domain-verify.${subPrefix} / ${subPrefix}`,
+    txtHost: `_domain-verify.${subPrefix}`,
   }
 }
 
@@ -296,10 +296,10 @@ export function AgentDomainsPanel() {
           <CardTitle>{t('Site domains')}</CardTitle>
           <CardDescription>
             {t(
-              'Point your domain here via A/CNAME record, then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.'
+              'Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.'
             )}
             {dnsInfo?.server_target
-              ? ` (${t('Server target')}: ${dnsInfo.server_target})`
+              ? ` (${dnsInfo.recommended_record ?? 'CNAME'}: ${dnsInfo.server_target})`
               : ''}
           </CardDescription>
         </CardHeader>
@@ -332,7 +332,7 @@ export function AgentDomainsPanel() {
                     ) : (
                       <div className='flex flex-col gap-1'>
                         <span className='text-muted-foreground'>
-                          A/CNAME: {getDnsRecordHostHints(row.domain).recordHost}
+                          {`${dnsInfo?.recommended_record ?? 'CNAME'}: ${getDnsRecordHostHints(row.domain).recordHost} -> ${dnsInfo?.server_target || 'models.one'}`}
                         </span>
                         <span className='text-muted-foreground'>
                           TXT: {getDnsRecordHostHints(row.domain).txtHost}

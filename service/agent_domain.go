@@ -19,11 +19,13 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 	"gorm.io/gorm"
 )
 
 var (
 	ErrAgentDomainInvalid  = errors.New("域名格式不合法")
+	ErrAgentDomainReserved = errors.New("不可绑定平台主站或接入解析域名")
 	ErrAgentDomainTaken    = errors.New("该域名已被绑定")
 	ErrAgentDomainNotMine  = errors.New("域名不存在或不属于当前商户")
 	ErrAgentDomainNotAllow = errors.New("仅建站型商户可绑定域名")
@@ -180,6 +182,9 @@ func BindAgentDomain(operatorUserId int, domain string) (*model.AgentDomain, err
 	normalized, err := NormalizeAgentDomain(domain)
 	if err != nil {
 		return nil, err
+	}
+	if IsPlatformOwnDomain(normalized) {
+		return nil, ErrAgentDomainReserved
 	}
 
 	row := &model.AgentDomain{
@@ -474,16 +479,39 @@ func ResolveSafeAgentAssetPath(agentIdStr, filename string) (string, bool) {
 // InvalidateAgentDomainCacheHook 由 middleware 注册，避免 service 反向依赖 middleware。
 var InvalidateAgentDomainCacheHook = func() {}
 
+// IsPlatformOwnDomain 判断域名是否为平台自身主站域名或配置的 CNAME 解析接入域名（禁止被商户抢绑，且允许 Caddy 自动签发证书）。
+func IsPlatformOwnDomain(domain string) bool {
+	normalized, err := NormalizeAgentDomain(domain)
+	if err != nil {
+		return false
+	}
+	target := operation_setting.GetAgentServerTarget()
+	if targetDomain, tErr := NormalizeAgentDomain(target); tErr == nil && normalized == targetDomain {
+		return true
+	}
+	if srvDomain, sErr := NormalizeAgentDomain(system_setting.ServerAddress); sErr == nil && normalized == srvDomain {
+		return true
+	}
+	return false
+}
+
 // AgentDnsServerInfo 供商户前端展示的平台解析配置说明。
 type AgentDnsServerInfo struct {
 	ServerTarget      string `json:"server_target"`
+	RecommendedRecord string `json:"recommended_record"`
 	VerifySubdomain   string `json:"verify_subdomain"`
 	VerifyTokenPrefix string `json:"verify_token_prefix"`
 }
 
 func GetAgentDnsServerInfo() AgentDnsServerInfo {
+	target := operation_setting.GetAgentServerTarget()
+	recType := "CNAME"
+	if net.ParseIP(target) != nil {
+		recType = "A"
+	}
 	return AgentDnsServerInfo{
-		ServerTarget:      operation_setting.GetAgentServerTarget(),
+		ServerTarget:      target,
+		RecommendedRecord: recType,
 		VerifySubdomain:   "_domain-verify",
 		VerifyTokenPrefix: "newapi-agent-verify=",
 	}

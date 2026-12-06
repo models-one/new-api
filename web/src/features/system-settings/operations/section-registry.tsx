@@ -149,7 +149,7 @@ const OPERATIONS_SECTIONS = [
         defaultValues={{
           'agent_setting.enabled': settings['agent_setting.enabled'] ?? false,
           'agent_setting.server_target':
-            settings['agent_setting.server_target'] ?? '',
+            settings['agent_setting.server_target'] || 'models.one',
           'agent_setting.cost_raise_delay_hours':
             settings['agent_setting.cost_raise_delay_hours'] ?? 72,
           'agent_setting.earnings_window_hours':

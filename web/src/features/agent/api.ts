@@ -145,7 +145,8 @@ export async function getAgentDnsServerInfo(): Promise<AgentDnsServerInfo> {
   )
   return (
     res.data.data ?? {
-      server_target: '',
+      server_target: 'models.one',
+      recommended_record: 'CNAME',
       verify_subdomain: '_domain-verify',
       verify_token_prefix: 'newapi-agent-verify=',
     }

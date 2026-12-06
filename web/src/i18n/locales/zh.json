@@ -8028,6 +8028,9 @@
     "e.g. 0.8 (stacked on platform group ratio)": "如 0.8（在平台分组价基础上打 8 折）",
     "Set the wholesale discount multiplier on top of the platform group ratio (stacked discount, e.g. 0.8 = 20% off platform group price, 1.0 = same as platform group price). Raising takes effect after the configured delay.": "在平台分组基准倍率之上设置折上折进货倍率（例如填 0.8 表示按平台该分组价再打 8 折，填 1.0 表示与平台该分组同价）。下调立即生效，上调按延迟生效。",
     "Rates here are stacked multipliers on top of the platform group ratio (e.g. 0.8 = 20% off platform group price, 1.0 = platform group parity). Your cost rate is set by your upstream; set your retail multiplier (>= cost rate).": "此处倍率均在「平台分组倍率」基础上折上折计算（如填 0.8 = 平台该分组价再打 8 折，填 1.0 = 与平台该分组同价）。进货折扣由上级设定（只读），您可设置面向终端客户的零售折扣（不能低于进货折扣）。",
-    "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.": "给下级的进货折扣同样在「平台分组倍率」基础上折上折生效（不能低于您自身的进货折扣）。下调立即生效，上调延迟生效以便下级调整售价。"
+    "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.": "给下级的进货折扣同样在「平台分组倍率」基础上折上折生效（不能低于您自身的进货折扣）。下调立即生效，上调延迟生效以便下级调整售价。",
+    "Merchant CNAME target domain (or IP)": "商户解析目标域名（CNAME，或填 IP）",
+    "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).": "默认为 models.one。商户绑定自定义域名时通过 CNAME 指向该域名，后续平台更换服务器 IP 时所有商户无需修改任何 DNS（亦兼容填固定 IP）。",
+    "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "请先将自定义域名通过 CNAME 记录指向平台解析域名（推荐，后续平台换 IP 无需改解析；亦支持 A 记录），再添加 TXT 记录验证归属。验证生效后，从该域名注册的用户自动归属于您的商户站并与主站隔离。"
   }
 }

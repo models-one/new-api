@@ -157,7 +157,13 @@ func TestMerchantWhiteLabelStatusNoticeTopUpAndLoginIsolation(t *testing.T) {
 	setupLogin(subUser, nil, cWl)
 	assert.Equal(t, http.StatusOK, wWlLogin.Code, "子用户在所属白标域名必须成功完成登录会话建立")
 
-	// 5. Caddy on_demand_tls 回环校验：仅本机回环 + 已验证活跃商户域名返回 200
+	// 5. Caddy on_demand_tls 回环校验：仅本机回环 + 平台自身解析域名（默认 models.one）或已验证活跃商户域名返回 200
+	reqAskPlatform := httptest.NewRequest(http.MethodGet, "/internal/caddy/ask?domain=models.one", nil)
+	reqAskPlatform.RemoteAddr = "127.0.0.1:54321"
+	wAskPlatform := httptest.NewRecorder()
+	r.ServeHTTP(wAskPlatform, reqAskPlatform)
+	assert.Equal(t, http.StatusOK, wAskPlatform.Code)
+
 	reqAskOk := httptest.NewRequest(http.MethodGet, "/internal/caddy/ask?domain=star.example.com", nil)
 	reqAskOk.RemoteAddr = "127.0.0.1:54321"
 	wAskOk := httptest.NewRecorder()
