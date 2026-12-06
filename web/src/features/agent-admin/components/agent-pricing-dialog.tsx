@@ -43,6 +43,10 @@ import {
 import type { AgentAdminRow } from '../types'
 import { useAgentAdmin } from './agent-admin-provider'
 
+function formatRateNum(value: number): string {
+  return String(Number(value.toFixed(6)))
+}
+
 export function AgentPricingDialog() {
   const { open, setOpen, currentAgent } = useAgentAdmin()
 
@@ -83,6 +87,11 @@ function AgentPricingDialogContent(props: {
   const activeRow = pricingQuery.data?.rows.find(
     (row) => row.group === activeGroup
   )
+  const platformRatio =
+    activeRow?.platform_group_ratio ??
+    pricingQuery.data?.group_ratios?.[activeGroup] ??
+    1
+  const draftRateNum = Number(rate)
 
   const saveCostMutation = useMutation({
     mutationFn: () =>
@@ -154,7 +163,7 @@ function AgentPricingDialogContent(props: {
       )
     } else {
       dialogDescription = t(
-        'Set the wholesale cost rate for this platform-direct merchant. Raising takes effect after the configured delay.'
+        'Set the wholesale discount multiplier on top of the platform group ratio (stacked discount, e.g. 0.8 = 20% off platform group price, 1.0 = same as platform group price). Raising takes effect after the configured delay.'
       )
     }
   }
@@ -225,16 +234,24 @@ function AgentPricingDialogContent(props: {
 
           <div className='text-muted-foreground flex flex-col gap-1 text-sm'>
             <span>
+              {t('Platform group ratio')}:{' '}
+              <span className='text-foreground tabular-nums'>
+                {formatRateNum(platformRatio)}
+              </span>
+            </span>
+            <span>
               {t('Current cost rate')}:{' '}
               <span className='text-foreground tabular-nums'>
-                {activeRow ? activeRow.cost_rate : '-'}
+                {activeRow && activeRow.cost_rate > 0
+                  ? `${formatRateNum(activeRow.cost_rate)} (${t('Effective ratio')}: ${formatRateNum(platformRatio * activeRow.cost_rate)})`
+                  : '-'}
               </span>
             </span>
             <span>
               {t('My retail rate')}:{' '}
               <span className='text-foreground tabular-nums'>
                 {activeRow && activeRow.sell_rate > 0
-                  ? activeRow.sell_rate
+                  ? `${formatRateNum(activeRow.sell_rate)} (${t('Effective ratio')}: ${formatRateNum(platformRatio * activeRow.sell_rate)})`
                   : '-'}
               </span>
             </span>
@@ -242,7 +259,7 @@ function AgentPricingDialogContent(props: {
               <span>
                 {t('Pending cost rate')}:{' '}
                 <span className='text-foreground tabular-nums'>
-                  {activeRow.pending_cost_rate}
+                  {`${formatRateNum(activeRow.pending_cost_rate)} (${t('Effective ratio')}: ${formatRateNum(platformRatio * activeRow.pending_cost_rate)})`}
                 </span>
               </span>
             )}
@@ -255,9 +272,14 @@ function AgentPricingDialogContent(props: {
                 id='agent-pricing-rate'
                 inputMode='decimal'
                 value={rate}
-                placeholder={t('e.g. 0.9')}
+                placeholder={t('e.g. 0.8 (stacked on platform group ratio)')}
                 onChange={(event) => setRate(event.target.value)}
               />
+              {draftRateNum > 0 && (
+                <span className='text-muted-foreground text-xs tabular-nums'>
+                  {`${t('Effective ratio')}: ${formatRateNum(platformRatio)} × ${formatRateNum(draftRateNum)} = ${formatRateNum(platformRatio * draftRateNum)}`}
+                </span>
+              )}
             </div>
           )}
         </div>

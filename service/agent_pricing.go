@@ -8,29 +8,48 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 )
 
 const agentPricingTTLSeconds int64 = 30
 
-type agentPricingCacheEntry struct {
-	chain     types.AgentPricingChain
-	expiresAt int64
+// agentRawPricingEntry 缓存数据库解析出的代理原始折扣链路（未乘平台分组基准倍率 G）。
+// 读取时实时乘上当前内存中的平台分组倍率，保证管理员修改平台分组倍率后零延迟折上折生效。
+type agentRawPricingEntry struct {
+	applies      bool
+	leafAgentId  int
+	selfUse      bool
+	rawPaidRate  float64
+	rawAncestors []types.AgentChainNode
+	expiresAt    int64
 }
 
 var (
 	agentPricingCacheMu sync.RWMutex
-	agentPricingCache   = map[string]agentPricingCacheEntry{}
+	agentPricingCache   = map[string]agentRawPricingEntry{}
 )
 
 // InvalidateAgentPricingCache 在改价、建树、冻结/解冻、上提接管之后整体清空定价缓存。
 func InvalidateAgentPricingCache() {
 	agentPricingCacheMu.Lock()
-	agentPricingCache = map[string]agentPricingCacheEntry{}
+	agentPricingCache = map[string]agentRawPricingEntry{}
 	agentPricingCacheMu.Unlock()
 }
 
-// ResolveAgentPricing 解析某用户在某分组下的无限多级代理定价链路。
+// BasePlatformGroupRatio 返回平台对某分组配置的基准倍率（负值防御性钳制为 0）。
+func BasePlatformGroupRatio(group string) float64 {
+	if group == "" {
+		return 1
+	}
+	r := ratio_setting.GetGroupRatio(group)
+	if r < 0 {
+		return 0
+	}
+	return r
+}
+
+// ResolveAgentPricing 解析某用户在某分组下的无限多级代理折上折定价链路（平台分组基准倍率 × 代理折扣倍率）。
 func ResolveAgentPricing(userId int, group string) types.AgentPricingChain {
 	if userId <= 0 || group == "" {
 		return types.AgentPricingChain{}
@@ -44,56 +63,76 @@ func ResolveAgentPricing(userId int, group string) types.AgentPricingChain {
 	agentPricingCacheMu.RLock()
 	entry, ok := agentPricingCache[key]
 	agentPricingCacheMu.RUnlock()
-	if ok && entry.expiresAt > now {
-		return entry.chain
+	if !ok || entry.expiresAt <= now {
+		entry = resolveRawAgentPricingFromDB(userId, group)
+		entry.expiresAt = now + agentPricingTTLSeconds
+		agentPricingCacheMu.Lock()
+		agentPricingCache[key] = entry
+		agentPricingCacheMu.Unlock()
 	}
 
-	chain := resolveAgentPricingFromDB(userId, group)
-	chain.Group = group
-	agentPricingCacheMu.Lock()
-	agentPricingCache[key] = agentPricingCacheEntry{chain: chain, expiresAt: now + agentPricingTTLSeconds}
-	agentPricingCacheMu.Unlock()
-	return chain
+	if !entry.applies {
+		return types.AgentPricingChain{Group: group}
+	}
+
+	baseRatio := BasePlatformGroupRatio(group)
+	ancestors := make([]types.AgentChainNode, len(entry.rawAncestors))
+	for i, node := range entry.rawAncestors {
+		ancestors[i] = types.AgentChainNode{
+			AgentId:     node.AgentId,
+			OwnerUserId: node.OwnerUserId,
+			CostRate:    baseRatio * node.CostRate,
+		}
+	}
+	return types.AgentPricingChain{
+		Applies:        true,
+		Group:          group,
+		BaseGroupRatio: baseRatio,
+		LeafAgentId:    entry.leafAgentId,
+		SelfUse:        entry.selfUse,
+		PaidRate:       baseRatio * entry.rawPaidRate,
+		Ancestors:      ancestors,
+	}
 }
 
-func resolveAgentPricingFromDB(userId int, group string) types.AgentPricingChain {
+func resolveRawAgentPricingFromDB(userId int, group string) agentRawPricingEntry {
 	user, err := model.GetUserById(userId, false)
 	if err != nil {
-		return types.AgentPricingChain{}
+		return agentRawPricingEntry{}
 	}
 
 	leaf, selfUse := resolvePricingLeaf(user)
 	if leaf == nil || leaf.Status != model.AgentStatusActive {
-		return types.AgentPricingChain{}
+		return agentRawPricingEntry{}
 	}
 
 	ancestors, ok := buildAgentCostChain(leaf, group)
 	if !ok {
-		return types.AgentPricingChain{}
+		return agentRawPricingEntry{}
 	}
 
-	chain := types.AgentPricingChain{
-		LeafAgentId: leaf.Id,
-		SelfUse:     selfUse,
-		Ancestors:   ancestors,
+	entry := agentRawPricingEntry{
+		leafAgentId:  leaf.Id,
+		selfUse:      selfUse,
+		rawAncestors: ancestors,
 	}
 	if selfUse {
-		chain.Applies = true
-		chain.PaidRate = ancestors[len(ancestors)-1].CostRate
-		return chain
+		entry.applies = true
+		entry.rawPaidRate = ancestors[len(ancestors)-1].CostRate
+		return entry
 	}
 
 	sells, err := model.GetAgentGroupSells(leaf.Id)
 	if err != nil {
-		return types.AgentPricingChain{}
+		return agentRawPricingEntry{}
 	}
 	sell, ok := sells[group]
 	if !ok {
-		return types.AgentPricingChain{}
+		return agentRawPricingEntry{}
 	}
-	chain.Applies = true
-	chain.PaidRate = sell.SellRate
-	return chain
+	entry.applies = true
+	entry.rawPaidRate = sell.SellRate
+	return entry
 }
 
 // resolvePricingLeaf 判定用户按谁的价计费：
@@ -165,7 +204,7 @@ func AgentGroupRatio(userId int, group string) (float64, bool) {
 	return chain.PaidRate, true
 }
 
-// AgentDomainGroupRatio 返回未登录访客在某已验证白标商户域名上浏览模型广场/定价页时应展示的零售倍率。
+// AgentDomainGroupRatio 返回未登录访客在某已验证白标商户域名上浏览模型广场/定价页时应展示的折上折零售倍率（平台分组基准倍率 × 商户零售折扣倍率）。
 func AgentDomainGroupRatio(agentId int, group string) (float64, bool) {
 	if agentId <= 0 || group == "" || !operation_setting.GetAgentSetting().Enabled {
 		return 0, false
@@ -185,7 +224,7 @@ func AgentDomainGroupRatio(agentId int, group string) (float64, bool) {
 	if !ok || sell.SellRate <= 0 {
 		return 0, false
 	}
-	return sell.SellRate, true
+	return BasePlatformGroupRatio(group) * sell.SellRate, true
 }
 
 // EnsureAgentPricing 取本次请求的链路快照，没有就解析一次并挂到 RelayInfo 上。

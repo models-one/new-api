@@ -60,7 +60,7 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) hostty
 		groupRatioInfo.GroupRatio = ratio_setting.GetGroupRatio(relayInfo.UsingGroup)
 	}
 
-	// 商户/多级代理定价优先于全局分组倍率（链路快照挂在 relayInfo 上供预扣费与结算复用）。
+	// 商户/多级代理折上折定价（平台分组基准倍率 × 代理折扣倍率，链路快照挂在 relayInfo 上供预扣费与结算复用）。
 	if chain := service.EnsureAgentPricing(relayInfo); chain != nil && chain.Applies {
 		groupRatioInfo.GroupRatio = chain.PaidRate
 		groupRatioInfo.GroupSpecialRatio = chain.PaidRate

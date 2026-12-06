@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -390,4 +391,104 @@ func TestMerchantLogoUploadSecurityAndBrandingNoticeLinks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 600_000, ownerAfter)
 	assert.Equal(t, 250_000, subAfter)
+}
+
+// 6. 验证「折上折」定价（平台分组基准倍率 × 代理折扣倍率）、多级差价守恒、平台改价实时联动与免费分组 0 倍率边界。
+func TestStackedDiscountPricingEarningsAndLiveGroupRatioUpdate(t *testing.T) {
+	resetAllAgentTestState(t)
+
+	prevVip, hadVip := ratio_setting.GetGroupRatioSetting().GroupRatio.Get("vip")
+	if !hadVip {
+		prevVip = 1.0
+	}
+	ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", 0.5)
+	t.Cleanup(func() {
+		ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", prevVip)
+	})
+
+	owner1 := seedSvcUser(t, "stack-l1", 0, 0, 0)
+	a1, err := CreatePlatformAgent(CreateAgentInput{
+		OperatorUserId: 1, TargetUserId: owner1.Id, Type: model.AgentTypeReseller, Name: "StackL1",
+	})
+	require.NoError(t, err)
+	// 平台 vip 分组倍率 0.5，给 L1 设 8 折（0.8） => 折后进货倍率 0.40
+	require.NoError(t, SetPlatformAgentCostRate(1, a1.Id, "vip", 0.8))
+
+	owner2 := seedSvcUser(t, "stack-l2", a1.Id, 0, 0)
+	a2, err := CreateSubAgent(CreateAgentInput{
+		OperatorUserId: owner1.Id, TargetUserId: owner2.Id, Type: model.AgentTypeReseller, Name: "StackL2",
+	})
+	require.NoError(t, err)
+	// L1 给 L2 设 9 折（0.9） => 折后进货倍率 0.45；L2 终端售价设 1.2 => 折后零售倍率 0.60
+	require.NoError(t, SetChildCostRate(owner1.Id, a2.Id, "vip", 0.9))
+	require.NoError(t, SetOwnSellRate(owner2.Id, "vip", 1.2))
+
+	customer := seedSvcUser(t, "stack-customer", a2.Id, 0, 2_000_000)
+
+	// L1 自用：0.5 × 0.8 = 0.40
+	self1 := ResolveAgentPricing(owner1.Id, "vip")
+	require.True(t, self1.Applies)
+	assert.True(t, self1.SelfUse)
+	assert.InDelta(t, 0.5, self1.BaseGroupRatio, 1e-9)
+	assert.InDelta(t, 0.40, self1.PaidRate, 1e-9)
+
+	// L2 自用：0.5 × 0.9 = 0.45（L1 赚 0.05，L2 赚 0）
+	self2 := ResolveAgentPricing(owner2.Id, "vip")
+	require.True(t, self2.Applies)
+	assert.True(t, self2.SelfUse)
+	assert.InDelta(t, 0.45, self2.PaidRate, 1e-9)
+	marginsSelf2 := self2.LevelMargins()
+	require.Len(t, marginsSelf2, 2)
+	assert.InDelta(t, 0.05, marginsSelf2[0].CostRate, 1e-9)
+	assert.InDelta(t, 0.0, marginsSelf2[1].CostRate, 1e-9)
+
+	// 终端客户与白标域名访客：0.5 × 1.2 = 0.60
+	chain := ResolveAgentPricing(customer.Id, "vip")
+	require.True(t, chain.Applies)
+	assert.InDelta(t, 0.5, chain.BaseGroupRatio, 1e-9)
+	assert.InDelta(t, 0.60, chain.PaidRate, 1e-9)
+	assert.InDelta(t, 0.40, chain.PlatformRate(), 1e-9)
+
+	domRatio, ok := AgentDomainGroupRatio(a2.Id, "vip")
+	require.True(t, ok)
+	assert.InDelta(t, 0.60, domRatio, 1e-9)
+
+	// 终端消费 600,000 quota（对应模型基准 base = 1,000,000）：
+	// 平台留存 400,000（0.40），L1 分润 50,000（0.05），L2 分润 150,000（0.15）
+	info := &relaycommon.RelayInfo{UserId: customer.Id, UsingGroup: "vip"}
+	EnsureAgentPricing(info)
+	RecordAgentConsumeEarnings(info, 600_000)
+	creditedTotal, rows := SettleAgentEarningsOnce()
+	assert.Equal(t, 2, rows)
+	assert.InDelta(t, 200_000, creditedTotal, 2)
+	assert.LessOrEqual(t, creditedTotal+400_000, 600_000, "严格守恒：绝不超发")
+
+	a1Reload, err := model.GetAgentById(a1.Id)
+	require.NoError(t, err)
+	assert.InDelta(t, 50_000, a1Reload.EarningQuota, 2)
+
+	a2Reload, err := model.GetAgentById(a2.Id)
+	require.NoError(t, err)
+	assert.InDelta(t, 150_000, a2Reload.EarningQuota, 2)
+
+	// 管理员在后台将 vip 平台分组倍率从 0.5 下调至 0.25（无需等待代理缓存过期即刻生效）
+	ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", 0.25)
+	chainAfter := ResolveAgentPricing(customer.Id, "vip")
+	assert.InDelta(t, 0.25, chainAfter.BaseGroupRatio, 1e-9)
+	assert.InDelta(t, 0.30, chainAfter.PaidRate, 1e-9)
+	assert.InDelta(t, 0.20, chainAfter.PlatformRate(), 1e-9)
+	domAfter, ok := AgentDomainGroupRatio(a2.Id, "vip")
+	require.True(t, ok)
+	assert.InDelta(t, 0.30, domAfter, 1e-9)
+
+	// 免费分组（GroupRatio = 0）折上折仍为 0，且分润安全跳过不除零
+	ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", 0)
+	freeChain := ResolveAgentPricing(customer.Id, "vip")
+	assert.True(t, freeChain.Applies)
+	assert.Zero(t, freeChain.PaidRate)
+	freeInfo := &relaycommon.RelayInfo{UserId: customer.Id, UsingGroup: "vip", AgentPricing: &freeChain}
+	RecordAgentConsumeEarnings(freeInfo, 100_000)
+	extraCredited, extraRows := SettleAgentEarningsOnce()
+	assert.Zero(t, extraCredited)
+	assert.Zero(t, extraRows)
 }

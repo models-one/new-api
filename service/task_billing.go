@@ -419,7 +419,9 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 	} else {
 		finalGroupRatio = groupRatio
 	}
-	if agentRate, ok := AgentGroupRatio(task.UserId, group); ok {
+	if bc := task.PrivateData.BillingContext; bc != nil && bc.AgentPricing != nil && bc.AgentPricing.Applies {
+		finalGroupRatio = bc.AgentPricing.PaidRate
+	} else if agentRate, ok := AgentGroupRatio(task.UserId, group); ok {
 		finalGroupRatio = agentRate
 	}
 

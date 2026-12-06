@@ -26,6 +26,7 @@ type agentAdminRateRequest struct {
 
 type agentPricingRow struct {
 	Group              string  `json:"group"`
+	PlatformGroupRatio float64 `json:"platform_group_ratio"`
 	CostRate           float64 `json:"cost_rate"`
 	SellRate           float64 `json:"sell_rate"`
 	PendingCostRate    float64 `json:"pending_cost_rate"`
@@ -35,6 +36,7 @@ type agentPricingRow struct {
 // agentChildPricingRow 上级查看给直接下级设的进货价（不含下级的终端售价）。
 type agentChildPricingRow struct {
 	Group              string  `json:"group"`
+	PlatformGroupRatio float64 `json:"platform_group_ratio"`
 	CostRate           float64 `json:"cost_rate"`
 	PendingCostRate    float64 `json:"pending_cost_rate"`
 	PendingEffectiveAt int64   `json:"pending_effective_at"`
@@ -77,7 +79,10 @@ func GetSelfAgentPricing(c *gin.Context) {
 	groups := slices.Sorted(maps.Keys(groupSet))
 	rows := make([]agentPricingRow, 0, len(groups))
 	for _, group := range groups {
-		row := agentPricingRow{Group: group}
+		row := agentPricingRow{
+			Group:              group,
+			PlatformGroupRatio: service.BasePlatformGroupRatio(group),
+		}
 		if cost, ok := costs[group]; ok {
 			row.CostRate = cost.CostRate
 			row.PendingCostRate = cost.PendingRate
@@ -123,7 +128,8 @@ func GetChildAgentPricing(c *gin.Context) {
 	views := make([]agentChildPricingRow, 0, len(rows))
 	for _, row := range rows {
 		views = append(views, agentChildPricingRow{
-			Group: row.Group, CostRate: row.CostRate,
+			Group: row.Group, PlatformGroupRatio: service.BasePlatformGroupRatio(row.Group),
+			CostRate: row.CostRate,
 			PendingCostRate: row.PendingRate, PendingEffectiveAt: row.PendingEffectiveAt,
 		})
 	}

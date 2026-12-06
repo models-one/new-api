@@ -1,30 +1,36 @@
 package types
 
-// AgentChainNode 代理/商户链路上某一级及其进货倍率。
+// AgentChainNode 代理/商户链路上某一级及其折后生效进货倍率（= 平台分组基准倍率 × 该级代理进货折扣倍率）。
 type AgentChainNode struct {
 	AgentId     int
 	OwnerUserId int
 	CostRate    float64
 }
 
-// AgentPricingChain 一次请求内只解析一次的代理/商户定价链路快照。
+// AgentPricingChain 一次请求内只解析一次的代理/商户折上折定价链路快照。
 //
 // 必须是快照而不是「用到再查」：预扣费与结算之间若各查一次，中间上级改价会让两次
 // 取到不同的倍率，差额退款直接算错。解析结果挂在 RelayInfo 上，全生命周期复用。
 //
-// 对账等式（base 为未乘倍率的基准额度）：
+// 折上折公式（G = BaseGroupRatio 为平台该分组基准倍率，c_i / s_k 为各级代理折扣倍率）：
+//
+//	Ancestors[i].CostRate = G × c_i
+//	PaidRate              = G × s_k（商户拥有者自用时为 G × c_last）
+//
+// 对账等式（base 为未乘分组倍率的模型基准额度）：
 //
 //	平台收   = Ancestors[0].CostRate × base
 //	第 i 级赚 = (Ancestors[i+1].CostRate − Ancestors[i].CostRate) × base
 //	末级赚   = (PaidRate − Ancestors[last].CostRate) × base
-//	三者之和 = PaidRate × base = 用户实付，与层数（无限下级）无关
+//	三者之和 = PaidRate × base = 用户实付，与层数（无限下级）及平台分组倍率无关
 type AgentPricingChain struct {
-	Applies     bool // false 表示该用户不参与商户/代理定价，走原有全局分组倍率
-	Group       string
-	LeafAgentId int
-	SelfUse     bool // 商户（经销型代理）拥有者自用：按自己的进货价，末级利润为 0
-	PaidRate    float64
-	Ancestors   []AgentChainNode // 根→叶（支持任意层级深度）
+	Applies        bool // false 表示该用户不参与商户/代理定价，走原有全局分组倍率
+	Group          string
+	BaseGroupRatio float64 // 平台该分组基准倍率 G
+	LeafAgentId    int
+	SelfUse        bool // 商户（经销型代理）拥有者自用：按自己的折后进货价，末级利润为 0
+	PaidRate       float64
+	Ancestors      []AgentChainNode // 根→叶（支持任意层级深度，存折后生效绝对倍率）
 }
 
 // PlatformRate 返回平台在这条链路上收取的倍率。

@@ -361,12 +361,14 @@ func GetAdminAgentPricing(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	groupRatios := ratio_setting.GetGroupRatioCopy()
 	rows := make([]agentPricingRow, 0, len(costs))
 	seen := make(map[string]bool, len(costs))
 	for group, cost := range costs {
 		seen[group] = true
 		row := agentPricingRow{
-			Group: group, CostRate: cost.CostRate,
+			Group: group, PlatformGroupRatio: service.BasePlatformGroupRatio(group),
+			CostRate: cost.CostRate,
 			PendingCostRate: cost.PendingRate, PendingEffectiveAt: cost.PendingEffectiveAt,
 		}
 		if sell, ok := sells[group]; ok {
@@ -379,12 +381,16 @@ func GetAdminAgentPricing(c *gin.Context) {
 			continue
 		}
 		effective, _ := service.EffectiveCostRate(agent, group)
-		rows = append(rows, agentPricingRow{Group: group, CostRate: effective, SellRate: sell.SellRate})
+		rows = append(rows, agentPricingRow{
+			Group: group, PlatformGroupRatio: service.BasePlatformGroupRatio(group),
+			CostRate: effective, SellRate: sell.SellRate,
+		})
 	}
 	slices.SortFunc(rows, func(a, b agentPricingRow) int { return strings.Compare(a.Group, b.Group) })
 	common.ApiSuccess(c, gin.H{
-		"agent_id": agent.Id,
-		"groups":   slices.Sorted(maps.Keys(ratio_setting.GetGroupRatioCopy())),
-		"rows":     rows,
+		"agent_id":     agent.Id,
+		"groups":       slices.Sorted(maps.Keys(groupRatios)),
+		"group_ratios": groupRatios,
+		"rows":         rows,
 	})
 }

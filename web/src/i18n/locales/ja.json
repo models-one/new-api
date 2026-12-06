@@ -8020,6 +8020,14 @@
     "Click the button on the right to open the purchase / top-up page.": "点击右侧按钮打开本站点专属购买 / 充值引导页面。",
     "Go to purchase": "前往购买",
     "Leave empty to keep the default branded landing page. Fill Markdown or full HTML only to replace the entire home page.": "留空即可保留自适应品牌名与主题色的默认主页；仅当需要整体替换整个主页时填入 Markdown 或完整 HTML。",
-    "Wholesale rates": "进货价配置"
+    "Wholesale rates": "进货价配置",
+    "Platform group ratio": "Platform group ratio",
+    "Effective ratio": "Effective ratio",
+    "Current rate": "Current rate",
+    "Pending rate": "Pending rate",
+    "e.g. 0.8 (stacked on platform group ratio)": "e.g. 0.8 (stacked on platform group ratio)",
+    "Set the wholesale discount multiplier on top of the platform group ratio (stacked discount, e.g. 0.8 = 20% off platform group price, 1.0 = same as platform group price). Raising takes effect after the configured delay.": "Set the wholesale discount multiplier on top of the platform group ratio (stacked discount, e.g. 0.8 = 20% off platform group price, 1.0 = same as platform group price). Raising takes effect after the configured delay.",
+    "Rates here are stacked multipliers on top of the platform group ratio (e.g. 0.8 = 20% off platform group price, 1.0 = platform group parity). Your cost rate is set by your upstream; set your retail multiplier (>= cost rate).": "Rates here are stacked multipliers on top of the platform group ratio (e.g. 0.8 = 20% off platform group price, 1.0 = platform group parity). Your cost rate is set by your upstream; set your retail multiplier (>= cost rate).",
+    "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.": "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed."
   }
 }

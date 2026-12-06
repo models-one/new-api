@@ -61,6 +61,10 @@ interface Props {
   onChanged: () => void
 }
 
+function formatRateNum(value: number): string {
+  return String(Number(value.toFixed(6)))
+}
+
 export function AgentChildrenPanel({ agent, onChanged }: Props) {
   const { t } = useTranslation()
   const canOpenReseller = agent.type === 'reseller'
@@ -267,7 +271,7 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
             </CardTitle>
             <CardDescription>
               {t(
-                'Lowering takes effect immediately. Raising is delayed so your downstream has time to adjust its own retail prices.'
+                'Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.'
               )}
             </CardDescription>
           </CardHeader>
@@ -276,24 +280,35 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('Group')}</TableHead>
+                  <TableHead>{t('Platform group ratio')}</TableHead>
                   <TableHead>{t('Current rate')}</TableHead>
+                  <TableHead>{t('Effective ratio')}</TableHead>
                   <TableHead>{t('Pending rate')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {pricing.map((row) => (
-                  <TableRow key={row.group}>
-                    <TableCell>{row.group}</TableCell>
-                    <TableCell className='tabular-nums'>
-                      {row.cost_rate}
-                    </TableCell>
-                    <TableCell className='tabular-nums'>
-                      {row.pending_effective_at > 0
-                        ? `${row.pending_cost_rate} (${new Date(row.pending_effective_at * 1000).toLocaleString()})`
-                        : '-'}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {pricing.map((row) => {
+                  const baseRatio = row.platform_group_ratio ?? 1
+                  return (
+                    <TableRow key={row.group}>
+                      <TableCell>{row.group}</TableCell>
+                      <TableCell className='tabular-nums'>
+                        {formatRateNum(baseRatio)}
+                      </TableCell>
+                      <TableCell className='tabular-nums'>
+                        {formatRateNum(row.cost_rate)}
+                      </TableCell>
+                      <TableCell className='tabular-nums'>
+                        {formatRateNum(baseRatio * row.cost_rate)}
+                      </TableCell>
+                      <TableCell className='tabular-nums'>
+                        {row.pending_effective_at > 0
+                          ? `${formatRateNum(row.pending_cost_rate)} (${ new Date(row.pending_effective_at * 1000).toLocaleString() })`
+                          : '-'}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
             <div className='flex flex-col gap-3 sm:flex-row sm:items-end'>

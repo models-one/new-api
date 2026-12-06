@@ -75,6 +75,7 @@ export interface MerchantSubUserListResult {
 
 export interface AgentPricingRow {
   group: string
+  platform_group_ratio?: number
   cost_rate: number
   sell_rate: number
   pending_cost_rate: number
@@ -83,6 +84,7 @@ export interface AgentPricingRow {
 
 export interface AgentChildPricingRow {
   group: string
+  platform_group_ratio?: number
   cost_rate: number
   pending_cost_rate: number
   pending_effective_at: number

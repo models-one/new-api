@@ -14,6 +14,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -315,4 +316,32 @@ func TestAgentStrictDirectDownstreamAndSuperAdminOnlyVisibility(t *testing.T) {
 	require.Len(t, ledgerResp.Data, 1)
 	assert.Equal(t, owner2.Id, ledgerResp.Data[0].CounterpartyUserId, "L1 只能看到直接下级 L2 拥有者，绝不暴露 L3 终端客户 ID")
 	assert.NotEqual(t, subUser3.Id, ledgerResp.Data[0].CounterpartyUserId)
+
+	// 4. 折上折定价接口返回 platform_group_ratio，且白标访客 / 登录终端用户在 /api/user/groups 看到折后实际倍率
+	prevVip, hadVip := ratio_setting.GetGroupRatioSetting().GroupRatio.Get("vip")
+	if !hadVip {
+		prevVip = 1.0
+	}
+	ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", 0.5)
+	t.Cleanup(func() {
+		ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", prevVip)
+	})
+	require.NoError(t, service.SetPlatformAgentCostRate(rootAdmin.Id, a1.Id, "vip", 0.8))
+	require.NoError(t, service.SetChildCostRate(owner1.Id, a2.Id, "vip", 0.9))
+	require.NoError(t, service.SetChildCostRate(owner2.Id, a3.Id, "vip", 1.0))
+	require.NoError(t, service.SetOwnSellRate(owner3.Id, "vip", 1.2))
+
+	wSelfPricing := httptest.NewRecorder()
+	cSelfPricing, _ := gin.CreateTestContext(wSelfPricing)
+	cSelfPricing.Request = httptest.NewRequest(http.MethodGet, "/api/agent/pricing", nil)
+	cSelfPricing.Set("id", owner3.Id)
+	GetSelfAgentPricing(cSelfPricing)
+	assert.Contains(t, wSelfPricing.Body.String(), `"platform_group_ratio":0.5`)
+
+	wUserGroups := httptest.NewRecorder()
+	cUserGroups, _ := gin.CreateTestContext(wUserGroups)
+	cUserGroups.Request = httptest.NewRequest(http.MethodGet, "/api/user/groups", nil)
+	cUserGroups.Set("id", subUser3.Id)
+	GetUserGroups(cUserGroups)
+	assert.Contains(t, wUserGroups.Body.String(), `"ratio":0.6`, "vip 分组终端倍率应为 0.5 × 1.2 = 0.6")
 }

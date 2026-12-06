@@ -42,6 +42,7 @@ export interface AgentAdminRow {
 export interface AgentAdminPricing {
   agent_id: number
   groups: string[]
+  group_ratios?: Record<string, number>
   rows: AgentPricingRow[]
 }
 
