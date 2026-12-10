@@ -8031,6 +8031,8 @@
     "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.": "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.",
     "Merchant CNAME target domain (or IP)": "Merchant CNAME target domain (or IP)",
     "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).": "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).",
-    "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site."
+    "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.",
+    "Apply to all groups": "Apply to all groups",
+    "Wholesale rates applied to all groups": "Wholesale rates applied to all groups"
   }
 }

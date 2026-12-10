@@ -21,7 +21,7 @@ var (
 	ErrAgentNotPlatformTop = errors.New("该节点不是平台直属一级商户/代理")
 )
 
-// EffectiveCostRate 返回某商户/代理在某分组下实际生效的进货倍率（未显式配置时继承上级）。
+// EffectiveCostRate 返回某商户/代理在某分组下实际生效的进货倍率（仅当自身及全部祖先均已显式配置且有效时返回，绝不继承上级进货价）。
 func EffectiveCostRate(agent *model.Agent, group string) (float64, bool) {
 	if agent == nil || group == "" {
 		return 0, false

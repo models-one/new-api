@@ -380,10 +380,9 @@ func GetAdminAgentPricing(c *gin.Context) {
 		if seen[group] {
 			continue
 		}
-		effective, _ := service.EffectiveCostRate(agent, group)
 		rows = append(rows, agentPricingRow{
 			Group: group, PlatformGroupRatio: service.BasePlatformGroupRatio(group),
-			CostRate: effective, SellRate: sell.SellRate,
+			CostRate: 0, SellRate: sell.SellRate,
 		})
 	}
 	slices.SortFunc(rows, func(a, b agentPricingRow) int { return strings.Compare(a.Group, b.Group) })

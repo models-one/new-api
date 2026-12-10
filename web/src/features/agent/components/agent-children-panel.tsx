@@ -45,6 +45,7 @@ import {
   createSubAgent,
   getChildAgents,
   getChildPricing,
+  getSelfPricing,
   setChildCostRate,
   setChildRebateRate,
 } from '../api'
@@ -52,6 +53,7 @@ import {
   AGENT_STATUS,
   type AgentChild,
   type AgentChildPricingRow,
+  type AgentPricingRow,
   type AgentSelf,
   type AgentType,
 } from '../types'
@@ -71,6 +73,8 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
   const [children, setChildren] = useState<AgentChild[]>([])
   const [selected, setSelected] = useState<AgentChild | null>(null)
   const [pricing, setPricing] = useState<AgentChildPricingRow[]>([])
+  const [selfPricing, setSelfPricing] = useState<AgentPricingRow[]>([])
+  const [bulkSaving, setBulkSaving] = useState(false)
   const [rebateChild, setRebateChild] = useState<AgentChild | null>(null)
   const [rebateRateInput, setRebateRateInput] = useState('')
   const [userId, setUserId] = useState('')
@@ -78,7 +82,7 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
   const [type, setType] = useState<AgentType>(
     canOpenReseller ? 'reseller' : 'affiliate'
   )
-  const [group, setGroup] = useState('default')
+  const [group, setGroup] = useState('')
   const [rate, setRate] = useState('')
 
   const reload = useCallback(async () => {
@@ -97,7 +101,15 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
     setRebateChild(null)
     setSelected(child)
     try {
-      setPricing(await getChildPricing(child.id))
+      const [childRows, ownRows] = await Promise.all([
+        getChildPricing(child.id),
+        getSelfPricing(),
+      ])
+      setPricing(childRows)
+      setSelfPricing(ownRows)
+      if (ownRows.length > 0 && !ownRows.some((row) => row.group === group)) {
+        setGroup(ownRows[0].group)
+      }
     } catch (error) {
       toast.error(String(error))
     }
@@ -131,6 +143,10 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
 
   const handleSetCost = async () => {
     if (!selected) return
+    if (!group.trim()) {
+      toast.error(t('Select a group'))
+      return
+    }
     const value = Number(rate)
     if (!value || value <= 0) {
       toast.error(t('Rate must be greater than 0'))
@@ -147,6 +163,37 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
       setPricing(await getChildPricing(selected.id))
     } catch (error) {
       handleServerError(error, t('Failed to save wholesale rate'))
+    }
+  }
+
+  const handleApplyAllGroups = async () => {
+    if (!selected) return
+    if (selfPricing.length === 0) {
+      toast.error(t('Your upstream has not assigned any wholesale rates to you yet.'))
+      return
+    }
+    const value = Number(rate)
+    if (!value || value <= 0) {
+      toast.error(t('Rate must be greater than 0'))
+      return
+    }
+    setBulkSaving(true)
+    try {
+      for (const row of selfPricing) {
+        const res = await setChildCostRate(selected.id, row.group, value)
+        if (!res.success) {
+          toast.error(`${row.group}: ${res.message}`)
+          setPricing(await getChildPricing(selected.id))
+          return
+        }
+      }
+      toast.success(t('Wholesale rates applied to all groups'))
+      setRate('')
+      setPricing(await getChildPricing(selected.id))
+    } catch (error) {
+      handleServerError(error, t('Failed to save wholesale rate'))
+    } finally {
+      setBulkSaving(false)
     }
   }
 
@@ -314,21 +361,51 @@ export function AgentChildrenPanel({ agent, onChanged }: Props) {
             <div className='flex flex-col gap-3 sm:flex-row sm:items-end'>
               <div className='flex flex-col gap-1'>
                 <Label htmlFor='child-group'>{t('Group')}</Label>
-                <Input
-                  id='child-group'
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
-                />
+                {selfPricing.length > 0 ? (
+                  <select
+                    id='child-group'
+                    className='border-input bg-background h-9 min-w-52 rounded-md border px-3 text-sm'
+                    value={group}
+                    onChange={(e) => setGroup(e.target.value)}
+                  >
+                    {selfPricing.map((item) => (
+                      <option key={item.group} value={item.group}>
+                        {item.group}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id='child-group'
+                    value={group}
+                    onChange={(e) => setGroup(e.target.value)}
+                  />
+                )}
               </div>
               <div className='flex flex-col gap-1'>
                 <Label htmlFor='child-rate'>{t('Wholesale rate')}</Label>
                 <Input
                   id='child-rate'
+                  inputMode='decimal'
                   value={rate}
                   onChange={(e) => setRate(e.target.value)}
                 />
               </div>
-              <Button onClick={() => void handleSetCost()}>{t('Save')}</Button>
+              <Button
+                disabled={bulkSaving}
+                onClick={() => void handleSetCost()}
+              >
+                {t('Save')}
+              </Button>
+              {selfPricing.length > 1 && (
+                <Button
+                  variant='outline'
+                  disabled={bulkSaving}
+                  onClick={() => void handleApplyAllGroups()}
+                >
+                  {t('Apply to all groups')}
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>

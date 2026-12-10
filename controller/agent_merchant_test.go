@@ -350,4 +350,34 @@ func TestAgentStrictDirectDownstreamAndSuperAdminOnlyVisibility(t *testing.T) {
 	cUserGroups.Set("id", subUser3.Id)
 	GetUserGroups(cUserGroups)
 	assert.Contains(t, wUserGroups.Body.String(), `"ratio":0.6`, "vip 分组终端倍率应为 0.5 × 1.2 = 0.6")
+
+	// 5. 保密性红线回归：上级未给下级配置进货价前，下级在任何接口（/api/agent/pricing、/api/user/groups、自用计费、设卖价）绝不可看到或继承上级的进货价
+	ownerUnpriced := seedU("owner_l2_unpriced", common.RoleCommonUser, a1.Id)
+	aUnpriced, err := service.CreateSubAgent(service.CreateAgentInput{
+		OperatorUserId: owner1.Id, TargetUserId: ownerUnpriced.Id, Type: model.AgentTypeReseller, Name: "L2-Unpriced",
+	})
+	require.NoError(t, err)
+	require.NoError(t, service.SetOwnSellRate(owner1.Id, "vip", 1.1))
+
+	_, okEff := service.EffectiveCostRate(aUnpriced, "vip")
+	assert.False(t, okEff, "未显式配置进货价的下级绝不可继承上级进货价")
+	assert.ErrorIs(t, service.SetOwnSellRate(ownerUnpriced.Id, "vip", 1.0), service.ErrAgentCostNotSet)
+
+	wUnpricedPricing := httptest.NewRecorder()
+	cUnpricedPricing, _ := gin.CreateTestContext(wUnpricedPricing)
+	cUnpricedPricing.Request = httptest.NewRequest(http.MethodGet, "/api/agent/pricing", nil)
+	cUnpricedPricing.Set("id", ownerUnpriced.Id)
+	GetSelfAgentPricing(cUnpricedPricing)
+	assert.NotContains(t, wUnpricedPricing.Body.String(), `"vip"`, "未分配进货价的分组不得出现在下级「我的定价」中")
+	assert.NotContains(t, wUnpricedPricing.Body.String(), `0.8`, "绝不得泄露上级 0.8 的进货价")
+
+	// 下级拥有者自用/查分组倍率时，未配进货价前只按上级的公开零售价（0.5 × 1.1 = 0.55），绝不按上级的进货价（0.5 × 0.8 = 0.40）
+	unpricedChain := service.ResolveAgentPricing(ownerUnpriced.Id, "vip")
+	require.True(t, unpricedChain.Applies)
+	assert.False(t, unpricedChain.SelfUse)
+	assert.InDelta(t, 0.55, unpricedChain.PaidRate, 1e-9)
+
+	// 上级未设公开零售价的 default 分组，下级未配进货价前直接回落平台标准价（Applies=false）
+	unpricedDefault := service.ResolveAgentPricing(ownerUnpriced.Id, "default")
+	assert.False(t, unpricedDefault.Applies)
 }

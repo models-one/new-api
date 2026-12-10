@@ -108,6 +108,26 @@ func resolveRawAgentPricingFromDB(userId int, group string) agentRawPricingEntry
 
 	ancestors, ok := buildAgentCostChain(leaf, group)
 	if !ok {
+		// 严禁下级在未被上级显式配置进货价时继承上级的进货价（防商业机密泄露）。
+		// 若是经销型商户拥有者自用但上级尚未给其配置该分组进货价，则按普通归属客户回退到直接上级的公开零售价（若上级也没配零售价则走平台标准价）。
+		if selfUse && leaf.ParentAgentId > 0 {
+			parent, pErr := model.GetAgentById(leaf.ParentAgentId)
+			if pErr == nil && parent != nil && parent.Status == model.AgentStatusActive {
+				if parentAncestors, pOk := buildAgentCostChain(parent, group); pOk {
+					if parentSells, sErr := model.GetAgentGroupSells(parent.Id); sErr == nil {
+						if sell, sOk := parentSells[group]; sOk && sell.SellRate > 0 {
+							return agentRawPricingEntry{
+								applies:      true,
+								leafAgentId:  parent.Id,
+								selfUse:      false,
+								rawPaidRate:  sell.SellRate,
+								rawAncestors: parentAncestors,
+							}
+						}
+					}
+				}
+			}
+		}
 		return agentRawPricingEntry{}
 	}
 
@@ -155,6 +175,7 @@ func resolvePricingLeaf(user *model.User) (*model.Agent, bool) {
 }
 
 // buildAgentCostChain 展开根→叶各级的进货倍率（支持任意深度，且校验整条祖先链全部处于正常启用状态）。
+// 安全红线：每一级节点都必须由其直接上级显式配置独立的进货倍率，严禁未配置时回退继承上级进货倍率，防止上级保密进货价泄露给下级。
 func buildAgentCostChain(leaf *model.Agent, group string) ([]types.AgentChainNode, bool) {
 	ids := append(model.ParseAgentPath(leaf.AgentPath), leaf.Id)
 	agentsMap, err := model.GetAgentsByIds(ids)
@@ -174,22 +195,15 @@ func buildAgentCostChain(leaf *model.Agent, group string) ([]types.AgentChainNod
 	}
 
 	nodes := make([]types.AgentChainNode, 0, len(ids))
-	for i, id := range ids {
-		rate := 0.0
-		if cost, ok := costs[id]; ok {
-			rate = cost.CostRate
-		} else if i > 0 {
-			rate = nodes[i-1].CostRate
-		} else {
-			return nil, false
-		}
-		if rate <= 0 {
+	for _, id := range ids {
+		cost, ok := costs[id]
+		if !ok || cost.CostRate <= 0 {
 			return nil, false
 		}
 		nodes = append(nodes, types.AgentChainNode{
 			AgentId:     id,
 			OwnerUserId: agentsMap[id].OwnerUserId,
-			CostRate:    rate,
+			CostRate:    cost.CostRate,
 		})
 	}
 	return nodes, true

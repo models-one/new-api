@@ -9,7 +9,6 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
-	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -42,7 +41,7 @@ type agentChildPricingRow struct {
 	PendingEffectiveAt int64   `json:"pending_effective_at"`
 }
 
-// GetSelfAgentPricing 返回自己的进货价与售价（含从上级链路继承得到可用进货价的分组，方便多级下级直接设售价）。
+// GetSelfAgentPricing 仅返回直接上级显式分配给自己的进货价与自身售价，严禁回退或暴露上级未下发的进货价。
 func GetSelfAgentPricing(c *gin.Context) {
 	agent, err := service.GetOwnedAgent(c.GetInt("id"))
 	if err != nil {
@@ -60,18 +59,12 @@ func GetSelfAgentPricing(c *gin.Context) {
 		return
 	}
 
-	groupSet := make(map[string]struct{})
+	groupSet := make(map[string]struct{}, len(costs))
 	for g := range costs {
 		groupSet[g] = struct{}{}
 	}
 	for g := range sells {
-		groupSet[g] = struct{}{}
-	}
-	for g := range ratio_setting.GetGroupRatioCopy() {
-		if g == "auto" {
-			continue
-		}
-		if _, ok := service.EffectiveCostRate(agent, g); ok {
+		if _, hasOwnCost := costs[g]; hasOwnCost {
 			groupSet[g] = struct{}{}
 		}
 	}
@@ -79,16 +72,13 @@ func GetSelfAgentPricing(c *gin.Context) {
 	groups := slices.Sorted(maps.Keys(groupSet))
 	rows := make([]agentPricingRow, 0, len(groups))
 	for _, group := range groups {
+		cost := costs[group]
 		row := agentPricingRow{
 			Group:              group,
 			PlatformGroupRatio: service.BasePlatformGroupRatio(group),
-		}
-		if cost, ok := costs[group]; ok {
-			row.CostRate = cost.CostRate
-			row.PendingCostRate = cost.PendingRate
-			row.PendingEffectiveAt = cost.PendingEffectiveAt
-		} else if effective, ok := service.EffectiveCostRate(agent, group); ok {
-			row.CostRate = effective
+			CostRate:           cost.CostRate,
+			PendingCostRate:    cost.PendingRate,
+			PendingEffectiveAt: cost.PendingEffectiveAt,
 		}
 		if sell, ok := sells[group]; ok {
 			row.SellRate = sell.SellRate

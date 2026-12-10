@@ -8031,6 +8031,8 @@
     "Wholesale rates are stacked multipliers on top of the platform group ratio (cannot be lower than your own cost multiplier). Lowering takes effect immediately; raising is delayed.": "給下級的進貨折扣同樣在「平台分組倍率」基礎上折上折生效（不能低於您自身的進貨折扣）。下調立即生效，上調延遲生效以便下級調整售價。",
     "Merchant CNAME target domain (or IP)": "商戶解析目標網域（CNAME，或填 IP）",
     "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).": "預設為 models.one。商戶綁定自訂網域時透過 CNAME 指向該網域，後續平台更換伺服器 IP 時所有商戶無需修改任何 DNS（亦相容填固定 IP）。",
-    "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "請先將自訂網域透過 CNAME 記錄指向平台解析網域（推薦，後續平台換 IP 無需改解析；亦支援 A 記錄），再新增 TXT 記錄驗證歸屬。驗證生效後，從該網域註冊的使用者自動歸屬於您的商戶站並與主站隔離。"
+    "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "請先將自訂網域透過 CNAME 記錄指向平台解析網域（推薦，後續平台換 IP 無需改解析；亦支援 A 記錄），再新增 TXT 記錄驗證歸屬。驗證生效後，從該網域註冊的使用者自動歸屬於您的商戶站並與主站隔離。",
+    "Apply to all groups": "一鍵套用到全部分組",
+    "Wholesale rates applied to all groups": "已為全部已開通分組批次設定進貨價"
   }
 }
