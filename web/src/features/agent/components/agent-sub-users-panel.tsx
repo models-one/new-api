@@ -67,6 +67,7 @@ const SUB_USER_PAGE_SIZE = 20
 
 export function AgentSubUsersPanel({ agent, onChanged }: Props) {
   const { t } = useTranslation()
+  const isReseller = agent.type === 'reseller'
   const [items, setItems] = useState<MerchantSubUserRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -85,7 +86,9 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
     null
   )
   const [enrollName, setEnrollName] = useState('')
-  const [enrollType, setEnrollType] = useState<AgentType>('reseller')
+  const [enrollType, setEnrollType] = useState<AgentType>(
+    isReseller ? 'reseller' : 'affiliate'
+  )
   const [submittingEnroll, setSubmittingEnroll] = useState(false)
 
   const reload = useCallback(async () => {
@@ -181,11 +184,17 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
     <div className='flex flex-col gap-4'>
       <Card>
         <CardHeader>
-          <CardTitle>{t('Sub-users')}</CardTitle>
+          <CardTitle>
+            {isReseller ? t('Sub-users') : t('Invited users')}
+          </CardTitle>
           <CardDescription>
-            {t(
-              'Users registered on your verified domains belong to your merchant site. You can credit or reclaim balance using your own available quota, or enroll them as downstream merchants/affiliates.'
-            )}
+            {isReseller
+              ? t(
+                  'Users registered on your verified domains belong to your merchant site. You can credit or reclaim balance using your own available quota, or enroll them as downstream merchants/affiliates.'
+                )
+              : t(
+                  'Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.'
+                )}
           </CardDescription>
         </CardHeader>
         <CardContent className='flex flex-col gap-4'>
@@ -266,17 +275,19 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
                     >
                       {t('Credit balance')}
                     </Button>
-                    <Button
-                      size='sm'
-                      variant='outline'
-                      onClick={() => {
-                        setTransferTarget({ user: row, direction: 'debit' })
-                        setTransferAmount('')
-                        setTransferNote('')
-                      }}
-                    >
-                      {t('Reclaim balance')}
-                    </Button>
+                    {isReseller && (
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        onClick={() => {
+                          setTransferTarget({ user: row, direction: 'debit' })
+                          setTransferAmount('')
+                          setTransferNote('')
+                        }}
+                      >
+                        {t('Reclaim balance')}
+                      </Button>
+                    )}
                     {!row.is_sub_agent && (
                       <Button
                         size='sm'
@@ -284,7 +295,7 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
                         onClick={() => {
                           setEnrollTarget(row)
                           setEnrollName(row.display_name || row.username)
-                          setEnrollType('reseller')
+                          setEnrollType(isReseller ? 'reseller' : 'affiliate')
                         }}
                       >
                         {t('Enroll as downstream')}
@@ -415,7 +426,7 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
             <div className='flex flex-col gap-1'>
               <Label htmlFor='sub-user-enroll-type'>{t('Type')}</Label>
               <Select
-                value={enrollType}
+                value={isReseller ? enrollType : 'affiliate'}
                 onValueChange={(value) => {
                   if (value) setEnrollType(value as AgentType)
                 }}
@@ -425,7 +436,9 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>
                   <SelectGroup>
-                    <SelectItem value='reseller'>{t('Reseller')}</SelectItem>
+                    {isReseller && (
+                      <SelectItem value='reseller'>{t('Reseller')}</SelectItem>
+                    )}
                     <SelectItem value='affiliate'>{t('Affiliate')}</SelectItem>
                   </SelectGroup>
                 </SelectContent>

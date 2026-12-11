@@ -26,6 +26,7 @@ type agentSelfView struct {
 	HistoryEarningQuota int     `json:"history_earning_quota"`
 	WithdrawnQuota      int     `json:"withdrawn_quota"`
 	RebateRatePercent   float64 `json:"rebate_rate_percent"`
+	AffCode             string  `json:"aff_code"`
 	CreatedAt           int64   `json:"created_at"`
 }
 
@@ -70,10 +71,12 @@ func GetSelfAgent(c *gin.Context) {
 		return
 	}
 	userQuota := 0
+	affCode := ""
 	if u, uErr := model.GetUserById(userId, false); uErr == nil && u != nil {
 		userQuota = u.Quota
+		affCode = u.AffCode
 	}
-	common.ApiSuccess(c, gin.H{"is_agent": true, "agent": toAgentSelfView(agent, userQuota)})
+	common.ApiSuccess(c, gin.H{"is_agent": true, "agent": toAgentSelfView(agent, userQuota, affCode)})
 }
 
 // GetChildAgents 返回当前商户/代理的直接下级列表。
@@ -109,7 +112,7 @@ func CreateSubAgent(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, toAgentSelfView(agent, 0))
+	common.ApiSuccess(c, toAgentSelfView(agent, 0, ""))
 }
 
 // SetChildAgentRebateRate 上级给直接推广型下级设置返佣比例（0~100%）。
@@ -149,7 +152,7 @@ func CreatePlatformAgent(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, toAgentSelfView(agent, 0))
+	common.ApiSuccess(c, toAgentSelfView(agent, 0, ""))
 }
 
 // SetPlatformAgentRebateRate 管理员设置平台直属推广代理返佣比例。
@@ -166,7 +169,7 @@ func SetPlatformAgentRebateRate(c *gin.Context) {
 	common.ApiSuccess(c, nil)
 }
 
-func toAgentSelfView(agent *model.Agent, userQuota int) agentSelfView {
+func toAgentSelfView(agent *model.Agent, userQuota int, affCode string) agentSelfView {
 	return agentSelfView{
 		Id:                  agent.Id,
 		ParentAgentId:       agent.ParentAgentId,
@@ -179,6 +182,7 @@ func toAgentSelfView(agent *model.Agent, userQuota int) agentSelfView {
 		HistoryEarningQuota: agent.HistoryEarningQuota,
 		WithdrawnQuota:      agent.WithdrawnQuota,
 		RebateRatePercent:   agent.RebateRatePercent,
+		AffCode:             affCode,
 		CreatedAt:           agent.CreatedAt,
 	}
 }

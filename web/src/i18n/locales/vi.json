@@ -8033,6 +8033,9 @@
     "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).": "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).",
     "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.",
     "Apply to all groups": "Apply to all groups",
-    "Wholesale rates applied to all groups": "Wholesale rates applied to all groups"
+    "Wholesale rates applied to all groups": "Wholesale rates applied to all groups",
+    "Exclusive sign-up link": "Exclusive sign-up link",
+    "Invited users": "Invited users",
+    "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.": "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates."
   }
 }

@@ -9,6 +9,7 @@ import (
 
 var (
 	ErrMerchantOnlyFeature      = errors.New("仅建站型商户可使用子用户管理功能")
+	ErrAffiliateDebitNotAllowed = errors.New("推广代理仅支持向直邀用户充值划转，不支持扣回额度")
 	ErrSubUserTransferDirection = errors.New("划转方向不合法，仅支持 credit 或 debit")
 	ErrDomainScopeMismatch      = errors.New("当前账号不属于该站点，请通过注册时的站点域名访问")
 	ErrMerchantSiteSuspended    = errors.New("该站点服务已暂停，请联系站点管理员")
@@ -32,16 +33,25 @@ type MerchantSubUserItem struct {
 	CreatedAt    int64  `json:"created_at"`
 }
 
-// ListMerchantSubUsers 分页查询当前商户名下的直接子用户，并标注其中已开通为下级商户/代理的账号。
+// ListMerchantSubUsers 分页查询当前商户名下的直接子用户（经销型）或同站直邀注册用户（推广代理），并标注其中已开通为下级商户/代理的账号。
 func ListMerchantSubUsers(operatorUserId int, keyword string, offset, limit int) ([]MerchantSubUserItem, int64, error) {
 	agent, err := GetOwnedAgent(operatorUserId)
 	if err != nil {
 		return nil, 0, err
 	}
-	if agent.Type != model.AgentTypeReseller {
-		return nil, 0, ErrMerchantOnlyFeature
+	var (
+		users []*model.User
+		total int64
+	)
+	if agent.Type == model.AgentTypeReseller {
+		users, total, err = model.ListAgentSubUsersPaged(agent.Id, keyword, offset, limit)
+	} else {
+		enclosingId, fErr := findEnclosingResellerAgentId(agent)
+		if fErr != nil {
+			return nil, 0, fErr
+		}
+		users, total, err = model.ListAgentInvitedUsersPaged(enclosingId, agent.OwnerUserId, keyword, offset, limit)
 	}
-	users, total, err := model.ListAgentSubUsersPaged(agent.Id, keyword, offset, limit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -104,10 +114,17 @@ func TransferMerchantSubUserQuota(operatorUserId, subUserId, amount int, directi
 	if agent.Status != model.AgentStatusActive {
 		return 0, 0, ErrAgentInactive
 	}
-	if agent.Type != model.AgentTypeReseller {
-		return 0, 0, ErrMerchantOnlyFeature
+	if agent.Type == model.AgentTypeReseller {
+		return model.TransferAgentSubUserQuota(agent, subUserId, amount, creditSubUser, ip, note)
 	}
-	return model.TransferAgentSubUserQuota(agent, subUserId, amount, creditSubUser, ip, note)
+	if !creditSubUser {
+		return 0, 0, ErrAffiliateDebitNotAllowed
+	}
+	enclosingId, err := findEnclosingResellerAgentId(agent)
+	if err != nil {
+		return 0, 0, err
+	}
+	return model.CreditAffiliateInvitedUserQuota(agent, enclosingId, subUserId, amount, ip, note)
 }
 
 // ValidateHostAgentAvailableForRegistration 校验当前访问域名对应的商户站点是否允许新用户注册。

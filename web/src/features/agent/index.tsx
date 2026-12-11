@@ -30,6 +30,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { formatQuotaWithCurrency } from '@/lib/currency'
 
 import { getSelfAgent } from './api'
@@ -86,6 +87,9 @@ export function AgentConsole() {
 
   const frozen = agent.status === AGENT_STATUS.FROZEN
   const isReseller = agent.type === 'reseller'
+  const referralLink = agent.aff_code
+    ? `${window.location.origin}/sign-up?aff=${agent.aff_code}`
+    : ''
 
   return (
     <SectionPageLayout>
@@ -126,14 +130,37 @@ export function AgentConsole() {
                   value={formatQuotaWithCurrency(agent.withdrawn_quota)}
                 />
               </div>
+              {referralLink && (
+                <div className='bg-muted/50 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm'>
+                  <div className='flex min-w-0 flex-wrap items-center gap-2'>
+                    <span className='text-muted-foreground shrink-0'>
+                      {t('Exclusive sign-up link')}:
+                    </span>
+                    <code className='truncate text-xs'>{referralLink}</code>
+                  </div>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='outline'
+                    onClick={() => {
+                      void copyToClipboard(referralLink).then((ok) => {
+                        if (ok) toast.success(t('Copied'))
+                        else toast.error(t('Copy failed'))
+                      })
+                    }}
+                  >
+                    {t('Copy')}
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
 
-          <Tabs defaultValue={isReseller ? 'sub-users' : 'children'}>
+          <Tabs defaultValue='sub-users'>
             <TabsList className='flex-wrap'>
-              {isReseller && (
-                <TabsTrigger value='sub-users'>{t('Sub-users')}</TabsTrigger>
-              )}
+              <TabsTrigger value='sub-users'>
+                {isReseller ? t('Sub-users') : t('Invited users')}
+              </TabsTrigger>
               <TabsTrigger value='children'>
                 {t('Direct downstream')}
               </TabsTrigger>
@@ -146,14 +173,12 @@ export function AgentConsole() {
               <TabsTrigger value='wallet'>{t('Earnings')}</TabsTrigger>
             </TabsList>
 
-            {isReseller && (
-              <TabsContent value='sub-users'>
-                <AgentSubUsersPanel
-                  agent={agent}
-                  onChanged={() => void reload()}
-                />
-              </TabsContent>
-            )}
+            <TabsContent value='sub-users'>
+              <AgentSubUsersPanel
+                agent={agent}
+                onChanged={() => void reload()}
+              />
+            </TabsContent>
             <TabsContent value='children'>
               <AgentChildrenPanel
                 agent={agent}

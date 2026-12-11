@@ -528,7 +528,21 @@ func ListAgentSubUsersPaged(agentId int, keyword string, offset, limit int) ([]*
 	if agentId <= 0 {
 		return nil, 0, errors.New("代理 id 为空")
 	}
-	query := DB.Model(&User{}).Where("parent_agent_id = ?", agentId)
+	return listScopedUsersPaged(DB.Model(&User{}).Where("parent_agent_id = ?", agentId), keyword, offset, limit)
+}
+
+// ListAgentInvitedUsersPaged 推广代理分页查询同站点下由自己直接邀请注册的用户（支持用户名/邮箱/显示名搜索）。
+func ListAgentInvitedUsersPaged(parentAgentId, inviterUserId int, keyword string, offset, limit int) ([]*User, int64, error) {
+	if inviterUserId <= 0 {
+		return nil, 0, errors.New("邀请人 id 为空")
+	}
+	return listScopedUsersPaged(
+		DB.Model(&User{}).Where("parent_agent_id = ? AND inviter_id = ?", parentAgentId, inviterUserId),
+		keyword, offset, limit,
+	)
+}
+
+func listScopedUsersPaged(query *gorm.DB, keyword string, offset, limit int) ([]*User, int64, error) {
 	if trimmed := strings.TrimSpace(keyword); trimmed != "" {
 		escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(trimmed)
 		pattern := "%" + escaped + "%"
@@ -557,6 +571,22 @@ func TransferAgentSubUserQuota(agent *Agent, subUserId int, amount int, creditSu
 	if agent == nil {
 		return 0, 0, errors.New("商户为空")
 	}
+	return transferScopedUserQuota(agent, subUserId, amount, creditSubUser, func(sub *User) bool {
+		return sub.ParentAgentId == agent.Id
+	}, ip, note)
+}
+
+// CreditAffiliateInvitedUserQuota 推广代理使用自身可用余额向本人直接邀请的同站用户充值划转（仅支持充值，不支持扣回）。
+func CreditAffiliateInvitedUserQuota(agent *Agent, enclosingResellerId, subUserId, amount int, ip, note string) (ownerAfter int, subUserAfter int, err error) {
+	if agent == nil {
+		return 0, 0, errors.New("代理为空")
+	}
+	return transferScopedUserQuota(agent, subUserId, amount, true, func(sub *User) bool {
+		return sub.ParentAgentId == enclosingResellerId && sub.InviterId == agent.OwnerUserId
+	}, ip, note)
+}
+
+func transferScopedUserQuota(agent *Agent, subUserId int, amount int, creditSubUser bool, isOwned func(*User) bool, ip, note string) (ownerAfter int, subUserAfter int, err error) {
 	if amount <= 0 {
 		return 0, 0, errors.New("划转额度必须大于 0")
 	}
@@ -587,7 +617,7 @@ func TransferAgentSubUserQuota(agent *Agent, subUserId int, amount int, creditSu
 			sub = &firstUser
 		}
 
-		if sub.ParentAgentId != agent.Id {
+		if !isOwned(sub) {
 			return ErrSubUserNotBelongToAgent
 		}
 

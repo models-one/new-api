@@ -36,6 +36,7 @@ export interface AgentSelf {
   history_earning_quota: number
   withdrawn_quota: number
   rebate_rate_percent: number
+  aff_code?: string
   created_at: number
 }
 

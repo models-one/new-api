@@ -8033,6 +8033,9 @@
     "Default is models.one. Merchants bind custom domains via CNAME to this domain so future server migrations require zero merchant DNS changes (IP is also supported).": "默认为 models.one。商户绑定自定义域名时通过 CNAME 指向该域名，后续平台更换服务器 IP 时所有商户无需修改任何 DNS（亦兼容填固定 IP）。",
     "Point your domain here via CNAME record (recommended; A record also works), then prove ownership with the TXT record. Users registered on your verified domain belong exclusively to your merchant site.": "请先将自定义域名通过 CNAME 记录指向平台解析域名（推荐，后续平台换 IP 无需改解析；亦支持 A 记录），再添加 TXT 记录验证归属。验证生效后，从该域名注册的用户自动归属于您的商户站并与主站隔离。",
     "Apply to all groups": "一键应用到全部分组",
-    "Wholesale rates applied to all groups": "已为全部已开通分组批量设置进货价"
+    "Wholesale rates applied to all groups": "已为全部已开通分组批量设置进货价",
+    "Exclusive sign-up link": "我的专属注册链接",
+    "Invited users": "受邀用户管理",
+    "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.": "通过您的专属注册链接在本站注册的直邀用户。您可使用自身可用余额为其充值划转（便于测试或代充），也可一键将其开通为下级推广代理。"
   }
 }

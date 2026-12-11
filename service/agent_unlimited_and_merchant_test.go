@@ -408,6 +408,35 @@ func TestMerchantLogoUploadSecurityAndBrandingNoticeLinks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 600_000, ownerAfter)
 	assert.Equal(t, 250_000, subAfter)
+
+	// 推广代理直邀用户查询与「仅允许充值划转」权限边界验证
+	affOwner := seedSvcUser(t, "shop-aff-owner", merchant.Id, owner.Id, 500_000)
+	_, err = CreateSubAgent(CreateAgentInput{
+		OperatorUserId: owner.Id, TargetUserId: affOwner.Id, Type: model.AgentTypeAffiliate, Name: "ShopAff",
+	})
+	require.NoError(t, err)
+
+	invitedByAff := seedSvcUser(t, "aff-invited-tester", merchant.Id, affOwner.Id, 10_000)
+	otherShopUser := seedSvcUser(t, "other-shop-customer", merchant.Id, owner.Id, 20_000)
+
+	affList, affTotal, err := ListMerchantSubUsers(affOwner.Id, "", 0, 20)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), affTotal)
+	require.Len(t, affList, 1)
+	assert.Equal(t, invitedByAff.Id, affList[0].Id, "推广代理仅能看到本人直接邀请的同站用户")
+
+	affAfter, inviteeAfter, err := TransferMerchantSubUserQuota(affOwner.Id, invitedByAff.Id, 100_000, "credit", "127.0.0.1", "test credit")
+	require.NoError(t, err)
+	assert.Equal(t, 400_000, affAfter)
+	assert.Equal(t, 110_000, inviteeAfter)
+
+	// 推广代理严禁扣回额度
+	_, _, err = TransferMerchantSubUserQuota(affOwner.Id, invitedByAff.Id, 10_000, "debit", "127.0.0.1", "no debit")
+	assert.ErrorIs(t, err, ErrAffiliateDebitNotAllowed)
+
+	// 推广代理严禁越权给非本人邀请的商户客户划转
+	_, _, err = TransferMerchantSubUserQuota(affOwner.Id, otherShopUser.Id, 10_000, "credit", "127.0.0.1", "cross user")
+	assert.ErrorIs(t, err, model.ErrSubUserNotBelongToAgent)
 }
 
 // 6. 验证「折上折」定价（平台分组基准倍率 × 代理折扣倍率）、多级差价守恒、平台改价实时联动与免费分组 0 倍率边界。
