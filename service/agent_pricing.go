@@ -116,11 +116,19 @@ func resolveRawAgentPricingFromDB(userId int, group string) agentRawPricingEntry
 				if parentAncestors, pOk := buildAgentCostChain(parent, group); pOk {
 					if parentSells, sErr := model.GetAgentGroupSells(parent.Id); sErr == nil {
 						if sell, sOk := parentSells[group]; sOk && sell.SellRate > 0 {
+							paidRate := sell.SellRate
+							if uRate, uOk := user.EffectiveCustomRatio(group); uOk {
+								paidRate = sell.SellRate * uRate
+								minCost := parentAncestors[len(parentAncestors)-1].CostRate
+								if paidRate < minCost {
+									paidRate = minCost
+								}
+							}
 							return agentRawPricingEntry{
 								applies:      true,
 								leafAgentId:  parent.Id,
 								selfUse:      false,
-								rawPaidRate:  sell.SellRate,
+								rawPaidRate:  paidRate,
 								rawAncestors: parentAncestors,
 							}
 						}
@@ -151,7 +159,15 @@ func resolveRawAgentPricingFromDB(userId int, group string) agentRawPricingEntry
 		return agentRawPricingEntry{}
 	}
 	entry.applies = true
-	entry.rawPaidRate = sell.SellRate
+	paidRate := sell.SellRate
+	if uRate, uOk := user.EffectiveCustomRatio(group); uOk {
+		paidRate = sell.SellRate * uRate
+		minCost := ancestors[len(ancestors)-1].CostRate
+		if paidRate < minCost {
+			paidRate = minCost
+		}
+	}
+	entry.rawPaidRate = paidRate
 	return entry
 }
 
@@ -207,6 +223,18 @@ func buildAgentCostChain(leaf *model.Agent, group string) ([]types.AgentChainNod
 		})
 	}
 	return nodes, true
+}
+
+// ApplyUserCustomRatio 若指定用户在某分组下配置了单用户专属折扣（按分组优先，其次全局），则在 baseRatio 基础上折上折相乘。
+func ApplyUserCustomRatio(userId int, group string, baseRatio float64) (float64, bool) {
+	if userId <= 0 || baseRatio <= 0 {
+		return baseRatio, false
+	}
+	uRate, ok := model.GetUserCustomRatioForGroup(userId, group)
+	if !ok {
+		return baseRatio, false
+	}
+	return baseRatio * uRate, true
 }
 
 // AgentGroupRatio 返回该用户在某分组下应当生效的绝对倍率。

@@ -65,6 +65,10 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) hostty
 		groupRatioInfo.GroupRatio = chain.PaidRate
 		groupRatioInfo.GroupSpecialRatio = chain.PaidRate
 		groupRatioInfo.HasSpecialRatio = true
+	} else if adjusted, ok := service.ApplyUserCustomRatio(relayInfo.UserId, relayInfo.UsingGroup, groupRatioInfo.GroupRatio); ok {
+		groupRatioInfo.GroupRatio = adjusted
+		groupRatioInfo.GroupSpecialRatio = adjusted
+		groupRatioInfo.HasSpecialRatio = true
 	}
 
 	return groupRatioInfo

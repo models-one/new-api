@@ -21,6 +21,13 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
+import { UserCustomRatioEditor } from '@/components/user-custom-ratio-editor'
+import {
+  type CustomGroupRatioRow,
+  formatCustomRatioSummary,
+  parseCustomGroupRatiosToRows,
+  serializeCustomGroupRatios,
+} from '@/lib/user-custom-ratio'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -54,7 +61,9 @@ import { handleServerError } from '@/lib/handle-server-error'
 import {
   createSubAgent,
   getMerchantSubUsers,
+  getSelfPricing,
   transferMerchantSubUserQuota,
+  updateMerchantSubUserRatio,
 } from '../api'
 import type { AgentSelf, AgentType, MerchantSubUserRow } from '../types'
 
@@ -90,6 +99,16 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
     isReseller ? 'reseller' : 'affiliate'
   )
   const [submittingEnroll, setSubmittingEnroll] = useState(false)
+
+  const [ratioTarget, setRatioTarget] = useState<MerchantSubUserRow | null>(
+    null
+  )
+  const [ratioDraft, setRatioDraft] = useState('')
+  const [ratioGroupRows, setRatioGroupRows] = useState<CustomGroupRatioRow[]>(
+    []
+  )
+  const [merchantGroups, setMerchantGroups] = useState<string[]>([])
+  const [submittingRatio, setSubmittingRatio] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -146,6 +165,60 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
       handleServerError(error, t('Transfer failed'))
     } finally {
       setSubmittingTransfer(false)
+    }
+  }
+
+  const openRatioDialog = async (user: MerchantSubUserRow) => {
+    setRatioTarget(user)
+    setRatioDraft(
+      user.custom_ratio && user.custom_ratio > 0
+        ? String(user.custom_ratio)
+        : ''
+    )
+    setRatioGroupRows(parseCustomGroupRatiosToRows(user.custom_group_ratios))
+    if (isReseller && merchantGroups.length === 0) {
+      try {
+        const rows = await getSelfPricing()
+        setMerchantGroups(rows.map((r) => r.group))
+      } catch {
+        // ignore if pricing list fails to load
+      }
+    }
+  }
+
+  const handleRatioSubmit = async () => {
+    if (!ratioTarget) return
+    const trimmed = ratioDraft.trim()
+    let numericRatio = 0
+    if (trimmed !== '') {
+      numericRatio = Number(trimmed)
+      if (Number.isNaN(numericRatio) || numericRatio < 0) {
+        toast.error(t('User custom ratio must be >= 0'))
+        return
+      }
+    }
+    const serialized = serializeCustomGroupRatios(ratioGroupRows)
+    if (serialized.error) {
+      toast.error(serialized.error)
+      return
+    }
+    setSubmittingRatio(true)
+    try {
+      const res = await updateMerchantSubUserRatio(ratioTarget.id, {
+        custom_ratio: numericRatio,
+        custom_group_ratios: serialized.json,
+      })
+      if (!res.success) {
+        toast.error(res.message)
+        return
+      }
+      toast.success(t('Custom ratio saved'))
+      setRatioTarget(null)
+      await reload()
+    } catch (error) {
+      handleServerError(error, t('Failed to save custom ratio'))
+    } finally {
+      setSubmittingRatio(false)
     }
   }
 
@@ -243,7 +316,22 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
                     </div>
                   </TableCell>
                   <TableCell className='text-sm'>{row.email || '-'}</TableCell>
-                  <TableCell className='text-sm'>{row.group}</TableCell>
+                  <TableCell className='text-sm'>
+                    <div className='flex flex-wrap items-center gap-1'>
+                      <span>{row.group}</span>
+                      {formatCustomRatioSummary(
+                        row.custom_ratio,
+                        row.custom_group_ratios
+                      ) && (
+                        <Badge variant='outline' className='tabular-nums'>
+                          {formatCustomRatioSummary(
+                            row.custom_ratio,
+                            row.custom_group_ratios
+                          )}
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell className='tabular-nums'>
                     {formatQuotaWithCurrency(row.quota)}
                   </TableCell>
@@ -275,6 +363,15 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
                     >
                       {t('Credit balance')}
                     </Button>
+                    {isReseller && (
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        onClick={() => void openRatioDialog(row)}
+                      >
+                        {t('Custom ratio')}
+                      </Button>
+                    )}
                     {isReseller && (
                       <Button
                         size='sm'
@@ -397,6 +494,43 @@ export function AgentSubUsersPanel({ agent, onChanged }: Props) {
               />
             </div>
           </div>
+        </Dialog>
+      )}
+
+      {ratioTarget && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setRatioTarget(null)
+          }}
+          title={`${t('Custom ratio')} · ${ratioTarget.username}`}
+          description={t(
+            'Set an exclusive discount multiplier for this customer on top of your retail rates (final rate cannot be below your wholesale cost).'
+          )}
+          footer={
+            <>
+              <Button variant='outline' onClick={() => setRatioTarget(null)}>
+                {t('Cancel')}
+              </Button>
+              <Button
+                onClick={() => void handleRatioSubmit()}
+                disabled={submittingRatio}
+              >
+                {t('Save')}
+              </Button>
+            </>
+          }
+        >
+          <UserCustomRatioEditor
+            customRatio={ratioDraft}
+            onCustomRatioChange={setRatioDraft}
+            groupOverrides={ratioGroupRows}
+            onGroupOverridesChange={setRatioGroupRows}
+            availableGroups={merchantGroups}
+            description={t(
+              'Stacked on top of your retail multiplier for this customer (e.g. 0.9 = 10% off your retail price; cannot fall below your cost). Leave empty or 0 to use default retail price.'
+            )}
+          />
         </Dialog>
       )}
 

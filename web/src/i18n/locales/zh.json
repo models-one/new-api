@@ -8036,6 +8036,18 @@
     "Wholesale rates applied to all groups": "已为全部已开通分组批量设置进货价",
     "Exclusive sign-up link": "我的专属注册链接",
     "Invited users": "受邀用户管理",
-    "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.": "通过您的专属注册链接在本站注册的直邀用户。您可使用自身可用余额为其充值划转（便于测试或代充），也可一键将其开通为下级推广代理。"
+    "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.": "通过您的专属注册链接在本站注册的直邀用户。您可使用自身可用余额为其充值划转（便于测试或代充），也可一键将其开通为下级推广代理。",
+    "Custom ratio": "专属折扣",
+    "Custom ratio saved": "用户专属折扣已保存",
+    "Failed to save custom ratio": "保存用户专属折扣失败",
+    "User custom ratio multiplier": "全局专属倍率折扣（折上折）",
+    "Empty or 0 = no discount (1.0), e.g. 0.85": "留空或 0 表示按原价 (1.0)，例如 0.85",
+    "Stacked on top of the effective group ratio for this user (e.g. 0.85 = 15% off across all groups). Leave empty or 0 to disable.": "在该用户原本生效的分组倍率基础上折上折相乘（如填 0.85 表示全部分组统一打 85 折）；留空或填 0 表示不启用。",
+    "Per-group ratio overrides (optional)": "按分组单独覆盖折扣（可选）",
+    "Add group override": "添加分组折扣",
+    "Per-group override takes precedence over the global user multiplier for that specific group.": "指定分组的单独折扣优先于上方全局专属倍率。",
+    "User custom ratio must be >= 0": "用户专属倍率必须大于等于 0",
+    "Set an exclusive discount multiplier for this customer on top of your retail rates (final rate cannot be below your wholesale cost).": "在您的默认零售价基础上为该客户配置单独的折上折倍率（折后售价不能低于您的进货成本）。",
+    "Stacked on top of your retail multiplier for this customer (e.g. 0.9 = 10% off your retail price; cannot fall below your cost). Leave empty or 0 to use default retail price.": "在您的零售倍率基础上为该客户折上折（如 0.9 = 在您零售价上再打 9 折，不可低于进货价）；留空或填 0 表示按默认零售价。"
   }
 }

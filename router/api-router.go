@@ -181,6 +181,7 @@ func SetApiRouter(router *gin.Engine) {
 			agentRoute.GET("/self", controller.GetSelfAgent)
 			agentRoute.GET("/sub-users", controller.GetMerchantSubUsers)
 			agentRoute.POST("/sub-users/:id/transfer", middleware.CriticalRateLimit(), controller.TransferMerchantSubUserQuota)
+			agentRoute.PUT("/sub-users/:id/ratio", middleware.CriticalRateLimit(), controller.UpdateMerchantSubUserRatio)
 			agentRoute.GET("/children", controller.GetChildAgents)
 			agentRoute.POST("/children", middleware.CriticalRateLimit(), controller.CreateSubAgent)
 			agentRoute.PUT("/children/:id/rebate", middleware.CriticalRateLimit(), controller.SetChildAgentRebateRate)

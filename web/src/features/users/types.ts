@@ -59,6 +59,8 @@ export const userSchema = z.object({
   last_login_at: z.number().optional(),
   DeletedAt: z.any().nullable().optional(),
   remark: z.string().optional(),
+  custom_ratio: z.number().optional(),
+  custom_group_ratios: z.string().optional(),
   admin_permissions: z
     .record(z.string(), z.record(z.string(), z.boolean()))
     .optional(),
@@ -125,6 +127,8 @@ export interface UserFormData {
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
   remark?: string // Only used when updating user
+  custom_ratio?: number // Only used when updating user
+  custom_group_ratios?: string // Only used when updating user
   admin_permissions?: AdminPermissionMatrix
 }
 

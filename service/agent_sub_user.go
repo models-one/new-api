@@ -2,6 +2,8 @@ package service
 
 import (
 	"errors"
+	"fmt"
+	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -17,20 +19,22 @@ var (
 
 // MerchantSubUserItem 商户侧展示的名下子用户视图（已剥离令牌/密码等敏感字段）。
 type MerchantSubUserItem struct {
-	Id           int    `json:"id"`
-	Username     string `json:"username"`
-	DisplayName  string `json:"display_name"`
-	Email        string `json:"email"`
-	Group        string `json:"group"`
-	Status       int    `json:"status"`
-	Quota        int    `json:"quota"`
-	UsedQuota    int    `json:"used_quota"`
-	RequestCount int    `json:"request_count"`
-	IsSubAgent   bool   `json:"is_sub_agent"`
-	SubAgentId   int    `json:"sub_agent_id,omitempty"`
-	SubAgentType string `json:"sub_agent_type,omitempty"`
-	SubAgentName string `json:"sub_agent_name,omitempty"`
-	CreatedAt    int64  `json:"created_at"`
+	Id                int     `json:"id"`
+	Username          string  `json:"username"`
+	DisplayName       string  `json:"display_name"`
+	Email             string  `json:"email"`
+	Group             string  `json:"group"`
+	Status            int     `json:"status"`
+	Quota             int     `json:"quota"`
+	UsedQuota         int     `json:"used_quota"`
+	RequestCount      int     `json:"request_count"`
+	CustomRatio       float64 `json:"custom_ratio"`
+	CustomGroupRatios string  `json:"custom_group_ratios"`
+	IsSubAgent        bool    `json:"is_sub_agent"`
+	SubAgentId        int     `json:"sub_agent_id,omitempty"`
+	SubAgentType      string  `json:"sub_agent_type,omitempty"`
+	SubAgentName      string  `json:"sub_agent_name,omitempty"`
+	CreatedAt         int64   `json:"created_at"`
 }
 
 // ListMerchantSubUsers 分页查询当前商户名下的直接子用户（经销型）或同站直邀注册用户（推广代理），并标注其中已开通为下级商户/代理的账号。
@@ -71,16 +75,18 @@ func ListMerchantSubUsers(operatorUserId int, keyword string, offset, limit int)
 	items := make([]MerchantSubUserItem, 0, len(users))
 	for _, u := range users {
 		item := MerchantSubUserItem{
-			Id:           u.Id,
-			Username:     u.Username,
-			DisplayName:  u.DisplayName,
-			Email:        u.Email,
-			Group:        u.Group,
-			Status:       u.Status,
-			Quota:        u.Quota,
-			UsedQuota:    u.UsedQuota,
-			RequestCount: u.RequestCount,
-			CreatedAt:    u.CreatedAt,
+			Id:                u.Id,
+			Username:          u.Username,
+			DisplayName:       u.DisplayName,
+			Email:             u.Email,
+			Group:             u.Group,
+			Status:            u.Status,
+			Quota:             u.Quota,
+			UsedQuota:         u.UsedQuota,
+			RequestCount:      u.RequestCount,
+			CustomRatio:       u.CustomRatio,
+			CustomGroupRatios: u.CustomGroupRatios,
+			CreatedAt:         u.CreatedAt,
 		}
 		if subAgent, ok := ownedMap[u.Id]; ok {
 			item.IsSubAgent = true
@@ -125,6 +131,77 @@ func TransferMerchantSubUserQuota(operatorUserId, subUserId, amount int, directi
 		return 0, 0, err
 	}
 	return model.CreditAffiliateInvitedUserQuota(agent, enclosingId, subUserId, amount, ip, note)
+}
+
+// UpdateMerchantSubUserCustomRatio 经销型商户为自己名下指定子用户配置全局及按分组专属倍率折扣。
+// 自动校验折后零售倍率不得低于商户自身的进货折扣，防止倒挂亏本。
+func UpdateMerchantSubUserCustomRatio(operatorUserId, subUserId int, customRatio float64, customGroupRatiosRaw, ip string) error {
+	agent, err := GetOwnedAgent(operatorUserId)
+	if err != nil {
+		return err
+	}
+	if agent.Status != model.AgentStatusActive {
+		return ErrAgentInactive
+	}
+	if agent.Type != model.AgentTypeReseller {
+		return ErrMerchantOnlyFeature
+	}
+	if subUserId <= 0 || subUserId == agent.OwnerUserId {
+		return model.ErrSubUserTransferSelf
+	}
+	sub, err := model.GetUserById(subUserId, false)
+	if err != nil || sub == nil || sub.ParentAgentId != agent.Id {
+		return model.ErrSubUserNotBelongToAgent
+	}
+
+	normRatio, normGroupRatios, groupMap, err := model.NormalizeUserCustomPricing(customRatio, customGroupRatiosRaw)
+	if err != nil {
+		return err
+	}
+
+	// 校验每个已配零售价的分组：折后售价不得低于商户自身进货折扣（防亏本倒挂）
+	costs, err := model.GetAgentGroupCosts(agent.Id)
+	if err != nil {
+		return err
+	}
+	sells, err := model.GetAgentGroupSells(agent.Id)
+	if err != nil {
+		return err
+	}
+	for group, sell := range sells {
+		cost, hasCost := costs[group]
+		if !hasCost || cost.CostRate <= 0 || sell.SellRate <= 0 {
+			continue
+		}
+		userMult := 1.0
+		if r, ok := groupMap[group]; ok && r > 0 {
+			userMult = r
+		} else if normRatio > 0 {
+			userMult = normRatio
+		}
+		effectiveSell := sell.SellRate * userMult
+		if effectiveSell+1e-9 < cost.CostRate {
+			return fmt.Errorf("分组 %s 折后零售折扣 %.4f（零售 %.4f × %.4f）不能低于您的进货折扣 %.4f",
+				group, effectiveSell, sell.SellRate, userMult, cost.CostRate)
+		}
+	}
+
+	if err := model.UpdateUserCustomPricing(sub.Id, normRatio, normGroupRatios); err != nil {
+		return err
+	}
+	_ = model.RecordAgentAudit(nil, &model.AgentAuditLog{
+		AgentId:        agent.Id,
+		OperatorUserId: operatorUserId,
+		Action:         model.AgentAuditActionSetSell,
+		TargetType:     "sub_user_ratio",
+		TargetId:       strconv.Itoa(sub.Id),
+		OldValue:       fmt.Sprintf("ratio=%.6f groups=%s", sub.CustomRatio, sub.CustomGroupRatios),
+		NewValue:       fmt.Sprintf("ratio=%.6f groups=%s", normRatio, normGroupRatios),
+		Ip:             ip,
+	})
+	_ = model.PublishUserAuthCache(sub.Id)
+	InvalidateAgentPricingCache()
+	return nil
 }
 
 // ValidateHostAgentAvailableForRegistration 校验当前访问域名对应的商户站点是否允许新用户注册。

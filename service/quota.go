@@ -123,6 +123,8 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 	}
 	if chain := EnsureAgentPricing(relayInfo); chain != nil && chain.Applies {
 		actualGroupRatio = chain.PaidRate
+	} else if adjusted, ok := ApplyUserCustomRatio(relayInfo.UserId, relayInfo.UsingGroup, actualGroupRatio); ok {
+		actualGroupRatio = adjusted
 	}
 
 	quotaInfo := QuotaInfo{

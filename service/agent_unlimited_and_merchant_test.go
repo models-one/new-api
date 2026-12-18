@@ -538,3 +538,48 @@ func TestStackedDiscountPricingEarningsAndLiveGroupRatioUpdate(t *testing.T) {
 	assert.Zero(t, extraCredited)
 	assert.Zero(t, extraRows)
 }
+
+// 7. 验证单用户专属倍率折扣（全局 + 按分组覆盖）：平台直客折上折、商户子用户折上折防倒挂及多级分润守恒。
+func TestPerUserCustomRatioGlobalAndGroupOverrides(t *testing.T) {
+	resetAllAgentTestState(t)
+
+	prevVip, hadVip := ratio_setting.GetGroupRatioSetting().GroupRatio.Get("vip")
+	if !hadVip {
+		prevVip = 1.0
+	}
+	ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", 0.5)
+	t.Cleanup(func() {
+		ratio_setting.GetGroupRatioSetting().GroupRatio.Set("vip", prevVip)
+	})
+
+	// 1) 平台直客：全局 0.8 + vip 分组覆盖 0.6
+	directUser := seedSvcUser(t, "direct-vip-u", 0, 0, 1_000_000)
+	require.NoError(t, model.UpdateUserCustomPricing(directUser.Id, 0.8, `{"vip":0.6}`))
+	assert.InDelta(t, 0.80, GetUserGroupRatioForUser(directUser.Id, 0, "default", "default"), 1e-9)
+	assert.InDelta(t, 0.30, GetUserGroupRatioForUser(directUser.Id, 0, "default", "vip"), 1e-9)
+
+	// 2) 商户子用户：L1 进货 0.8、零售 1.0
+	mOwner := seedSvcUser(t, "m-ratio-owner", 0, 0, 0)
+	m, err := CreatePlatformAgent(CreateAgentInput{
+		OperatorUserId: 1, TargetUserId: mOwner.Id, Type: model.AgentTypeReseller, Name: "RatioMerchant",
+	})
+	require.NoError(t, err)
+	require.NoError(t, SetPlatformAgentCostRate(1, m.Id, "vip", 0.8))
+	require.NoError(t, SetOwnSellRate(mOwner.Id, "vip", 1.0))
+
+	sub := seedSvcUser(t, "m-ratio-sub", m.Id, 0, 1_000_000)
+
+	// 折后低于商户进货价（1.0 × 0.7 = 0.7 < 0.8）必须被拦
+	err = UpdateMerchantSubUserCustomRatio(mOwner.Id, sub.Id, 0.7, "", "127.0.0.1")
+	assert.Error(t, err)
+
+	// 合法设置：全局 0.9，vip 单独 0.85（折后 0.5 × 0.85 = 0.425；平台 0.40，商户赚 0.025）
+	require.NoError(t, UpdateMerchantSubUserCustomRatio(mOwner.Id, sub.Id, 0.9, `{"vip":0.85}`, "127.0.0.1"))
+	chain := ResolveAgentPricing(sub.Id, "vip")
+	require.True(t, chain.Applies)
+	assert.InDelta(t, 0.425, chain.PaidRate, 1e-9)
+	assert.InDelta(t, 0.40, chain.PlatformRate(), 1e-9)
+	margins := chain.LevelMargins()
+	require.Len(t, margins, 1)
+	assert.InDelta(t, 0.025, margins[0].CostRate, 1e-9)
+}

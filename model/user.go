@@ -104,6 +104,8 @@ type User struct {
 	AffHistoryQuota      int                        `json:"aff_history_quota" gorm:"type:int;default:0;column:aff_history"` // 邀请历史额度
 	InviterId            int                        `json:"inviter_id" gorm:"type:int;column:inviter_id;index"`
 	ParentAgentId        int                        `json:"parent_agent_id" gorm:"type:int;default:0;column:parent_agent_id;index"` // 归属商户/代理，0=主站直属用户
+	CustomRatio          float64                    `json:"custom_ratio" gorm:"type:decimal(10,6);default:0;column:custom_ratio"`    // 单用户全局专属倍率折扣（0=不生效，>0 则在分组倍率基础上折上折相乘）
+	CustomGroupRatios    string                     `json:"custom_group_ratios" gorm:"type:text;column:custom_group_ratios"`         // 单用户按分组专属倍率折扣 JSON（如 {"vip":0.8}，优先于 CustomRatio）
 	DeletedAt            gorm.DeletedAt             `gorm:"index"`
 	LinuxDOId            string                     `json:"linux_do_id" gorm:"column:linux_do_id;index"`
 	Setting              string                     `json:"setting" gorm:"type:text;column:setting"`
@@ -123,11 +125,13 @@ func (user *User) ToBaseUser() *UserBase {
 		Status:        user.Status,
 		Role:          user.Role,
 		Username:      user.Username,
-		Setting:       user.Setting,
-		Email:         user.Email,
-		ParentAgentId: user.ParentAgentId,
-		AuthVersion:   user.AuthVersion,
-		CacheSchema:   userCacheSchemaVersion,
+		Setting:           user.Setting,
+		Email:             user.Email,
+		ParentAgentId:     user.ParentAgentId,
+		CustomRatio:       user.CustomRatio,
+		CustomGroupRatios: user.CustomGroupRatios,
+		AuthVersion:       user.AuthVersion,
+		CacheSchema:       userCacheSchemaVersion,
 	}
 	return cache
 }
@@ -919,10 +923,12 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 
 	newUser := *user
 	updates := map[string]any{
-		"username":     newUser.Username,
-		"display_name": newUser.DisplayName,
-		"group":        newUser.Group,
-		"remark":       newUser.Remark,
+		"username":            newUser.Username,
+		"display_name":        newUser.DisplayName,
+		"group":               newUser.Group,
+		"remark":              newUser.Remark,
+		"custom_ratio":        newUser.CustomRatio,
+		"custom_group_ratios": newUser.CustomGroupRatios,
 	}
 	if updatePassword {
 		updates["password"] = newUser.Password

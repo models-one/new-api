@@ -8036,6 +8036,18 @@
     "Wholesale rates applied to all groups": "Wholesale rates applied to all groups",
     "Exclusive sign-up link": "Exclusive sign-up link",
     "Invited users": "Invited users",
-    "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.": "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates."
+    "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.": "Users registered via your exclusive sign-up link on this site. You can credit quota from your own available balance to them for testing or top-up, or enroll them as sub-affiliates.",
+    "Custom ratio": "Custom ratio",
+    "Custom ratio saved": "Custom ratio saved",
+    "Failed to save custom ratio": "Failed to save custom ratio",
+    "User custom ratio multiplier": "User custom ratio multiplier",
+    "Empty or 0 = no discount (1.0), e.g. 0.85": "Empty or 0 = no discount (1.0), e.g. 0.85",
+    "Stacked on top of the effective group ratio for this user (e.g. 0.85 = 15% off across all groups). Leave empty or 0 to disable.": "Stacked on top of the effective group ratio for this user (e.g. 0.85 = 15% off across all groups). Leave empty or 0 to disable.",
+    "Per-group ratio overrides (optional)": "Per-group ratio overrides (optional)",
+    "Add group override": "Add group override",
+    "Per-group override takes precedence over the global user multiplier for that specific group.": "Per-group override takes precedence over the global user multiplier for that specific group.",
+    "User custom ratio must be >= 0": "User custom ratio must be >= 0",
+    "Set an exclusive discount multiplier for this customer on top of your retail rates (final rate cannot be below your wholesale cost).": "Set an exclusive discount multiplier for this customer on top of your retail rates (final rate cannot be below your wholesale cost).",
+    "Stacked on top of your retail multiplier for this customer (e.g. 0.9 = 10% off your retail price; cannot fall below your cost). Leave empty or 0 to use default retail price.": "Stacked on top of your retail multiplier for this customer (e.g. 0.9 = 10% off your retail price; cannot fall below your cost). Leave empty or 0 to use default retail price."
   }
 }

@@ -75,6 +75,20 @@ export async function transferMerchantSubUserQuota(
   return res.data
 }
 
+export async function updateMerchantSubUserRatio(
+  subUserId: number,
+  payload: {
+    custom_ratio: number
+    custom_group_ratios: string
+  }
+) {
+  const res = await api.put<Envelope<null>>(
+    `/api/agent/sub-users/${subUserId}/ratio`,
+    payload
+  )
+  return res.data
+}
+
 export async function getChildAgents(): Promise<AgentChild[]> {
   const res = await api.get<Envelope<AgentChild[]>>('/api/agent/children')
   return res.data.data ?? []

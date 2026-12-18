@@ -26,6 +26,7 @@ import { GroupBadge } from '@/components/group-badge'
 import { LongText } from '@/components/long-text'
 import { StatusBadge } from '@/components/status-badge'
 import { TableId } from '@/components/table-id'
+import { formatCustomRatioSummary } from '@/lib/user-custom-ratio'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Tooltip,
@@ -199,9 +200,23 @@ export function useUsersColumns(): ColumnDef<User>[] {
         header: t('User Group'),
         cell: ({ row }) => {
           const group = row.getValue('group') as string
+          const ratioSummary = formatCustomRatioSummary(
+            row.original.custom_ratio,
+            row.original.custom_group_ratios
+          )
           return (
             <BadgeCell>
-              <GroupBadge group={group} className='font-normal' />
+              <div className='flex flex-wrap items-center gap-1'>
+                <GroupBadge group={group} className='font-normal' />
+                {ratioSummary && (
+                  <StatusBadge
+                    label={ratioSummary}
+                    variant='info'
+                    copyable={false}
+                    className='font-normal tabular-nums'
+                  />
+                )}
+              </div>
             </BadgeCell>
           )
         },

@@ -11,22 +11,24 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const userCacheSchemaVersion = 3
+const userCacheSchemaVersion = 4
 
 type UserBase struct {
-	Id             int    `json:"id"`
-	Group          string `json:"group"`
-	Email          string `json:"email"`
-	Quota          int    `json:"quota"`
-	Status         int    `json:"status"`
-	Role           int    `json:"role"`
-	Username       string `json:"username"`
-	Setting        string `json:"setting"`
-	ParentAgentId  int    `json:"parent_agent_id"`
-	AuthVersion    int64  `json:"-"`
-	CacheSchema    int    `json:"-"`
-	CacheExpiresAt int64  `json:"-"`
-	CacheMAC       string `json:"-"`
+	Id                int     `json:"id"`
+	Group             string  `json:"group"`
+	Email             string  `json:"email"`
+	Quota             int     `json:"quota"`
+	Status            int     `json:"status"`
+	Role              int     `json:"role"`
+	Username          string  `json:"username"`
+	Setting           string  `json:"setting"`
+	ParentAgentId     int     `json:"parent_agent_id"`
+	CustomRatio       float64 `json:"custom_ratio"`
+	CustomGroupRatios string  `json:"custom_group_ratios"`
+	AuthVersion       int64   `json:"-"`
+	CacheSchema       int     `json:"-"`
+	CacheExpiresAt    int64   `json:"-"`
+	CacheMAC          string  `json:"-"`
 }
 
 func (user UserBase) cacheMAC() (string, error) {

@@ -34,6 +34,12 @@ import {
 import { PasswordInput } from '@/components/password-input'
 import { PasswordStrength } from '@/components/password-strength'
 import { PermissionMatrix } from '@/components/permission-matrix'
+import { UserCustomRatioEditor } from '@/components/user-custom-ratio-editor'
+import {
+  type CustomGroupRatioRow,
+  parseCustomGroupRatiosToRows,
+  serializeCustomGroupRatios,
+} from '@/lib/user-custom-ratio'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import {
@@ -118,6 +124,9 @@ export function UsersMutateDrawer({
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
+  const [groupRatioRows, setGroupRatioRows] = useState<CustomGroupRatioRow[]>(
+    []
+  )
   // Matrix as loaded from the server; an unchanged matrix is not resubmitted so
   // routine edits of an administrator do not require step-up verification.
   const loadedPermissions = useRef<AdminPermissionMatrix | undefined>(undefined)
@@ -152,6 +161,9 @@ export function UsersMutateDrawer({
           if (result.success && result.data) {
             loadedPermissions.current = result.data.admin_permissions
             form.reset(transformUserToFormDefaults(result.data))
+            setGroupRatioRows(
+              parseCustomGroupRatiosToRows(result.data.custom_group_ratios)
+            )
           } else {
             handleServerError(result, t('Failed to load'))
           }
@@ -160,6 +172,7 @@ export function UsersMutateDrawer({
     } else if (open && !isUpdate) {
       // For create, reset to defaults
       form.reset(USER_FORM_DEFAULT_VALUES)
+      setGroupRatioRows([])
     }
   }, [open, isUpdate, currentRow, form, t])
 
@@ -181,6 +194,23 @@ export function UsersMutateDrawer({
         })
         return
       }
+    }
+
+    if (isUpdate) {
+      const customRatioVal = (data.custom_ratio ?? '').trim()
+      if (customRatioVal !== '') {
+        const num = Number(customRatioVal)
+        if (Number.isNaN(num) || num < 0) {
+          toast.error(t('User custom ratio must be >= 0'))
+          return
+        }
+      }
+      const serialized = serializeCustomGroupRatios(groupRatioRows)
+      if (serialized.error) {
+        toast.error(serialized.error)
+        return
+      }
+      data.custom_group_ratios = serialized.json
     }
 
     setIsSubmitting(true)
@@ -509,6 +539,16 @@ export function UsersMutateDrawer({
                         <FormMessage />
                       </FormItem>
                     )}
+                  />
+
+                  <UserCustomRatioEditor
+                    customRatio={form.watch('custom_ratio') ?? ''}
+                    onCustomRatioChange={(val) =>
+                      form.setValue('custom_ratio', val, { shouldDirty: true })
+                    }
+                    groupOverrides={groupRatioRows}
+                    onGroupOverridesChange={setGroupRatioRows}
+                    availableGroups={groups}
                   />
                 </SideDrawerSection>
               )}

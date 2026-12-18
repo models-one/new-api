@@ -709,6 +709,13 @@ func UpdateUser(c *gin.Context) {
 	}
 	updatedUser.Role = originUser.Role
 	updatedUser.ParentAgentId = originUser.ParentAgentId
+	normRatio, normGroupRatios, _, normErr := model.NormalizeUserCustomPricing(updatedUser.CustomRatio, updatedUser.CustomGroupRatios)
+	if normErr != nil {
+		common.ApiError(c, normErr)
+		return
+	}
+	updatedUser.CustomRatio = normRatio
+	updatedUser.CustomGroupRatios = normGroupRatios
 	myRole := c.GetInt("role")
 	if !canAdminAccessTargetUser(myRole, originUser) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
@@ -759,6 +766,7 @@ func UpdateUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	service.InvalidateAgentPricingCache()
 	recordManageAuditFor(c, updatedUser.Id, "user.update", auditParams)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

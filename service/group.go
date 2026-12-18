@@ -133,12 +133,15 @@ func GetUserGroupRatio(userGroup, group string) float64 {
 	return ratio_setting.GetGroupRatio(group)
 }
 
-// GetUserGroupRatioForUser 返回指定用户在某分组下的展示倍率（优先使用所属商户零售价，其次尝试白标域名访客价）。
+// GetUserGroupRatioForUser 返回指定用户在某分组下的展示倍率（优先使用所属商户零售价，其次尝试白标域名访客价，并对直属用户应用单用户专属折扣）。
 func GetUserGroupRatioForUser(userId int, hostAgentId int, userGroup, group string) float64 {
 	if userId > 0 {
 		if ratio, ok := AgentGroupRatio(userId, group); ok {
 			return ratio
 		}
+		base := GetUserGroupRatio(userGroup, group)
+		adjusted, _ := ApplyUserCustomRatio(userId, group, base)
+		return adjusted
 	} else if hostAgentId > 0 {
 		if ratio, ok := AgentDomainGroupRatio(hostAgentId, group); ok {
 			return ratio

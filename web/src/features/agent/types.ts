@@ -62,6 +62,8 @@ export interface MerchantSubUserRow {
   quota: number
   used_quota: number
   request_count: number
+  custom_ratio?: number
+  custom_group_ratios?: string
   is_sub_agent: boolean
   sub_agent_id?: number
   sub_agent_type?: AgentType

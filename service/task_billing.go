@@ -423,6 +423,8 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		finalGroupRatio = bc.AgentPricing.PaidRate
 	} else if agentRate, ok := AgentGroupRatio(task.UserId, group); ok {
 		finalGroupRatio = agentRate
+	} else if adjusted, ok := ApplyUserCustomRatio(task.UserId, group, finalGroupRatio); ok {
+		finalGroupRatio = adjusted
 	}
 
 	// 计算 OtherRatios 乘积（视频折扣、时长等）

@@ -67,6 +67,11 @@ func GetPricing(c *gin.Context) {
 				groupRatio[group] = ratio
 			}
 		}
+		if userId > 0 {
+			if adjusted, ok := service.ApplyUserCustomRatio(userId, group, groupRatio[group]); ok {
+				groupRatio[group] = adjusted
+			}
+		}
 	}
 
 	c.JSON(200, gin.H{
